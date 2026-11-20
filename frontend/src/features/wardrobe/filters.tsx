@@ -143,7 +143,9 @@ export function WardrobeFilters({
               selected={[filters.tag_id ?? '']}
               onChange={(value) => filter('tag_id', value)}
             />
-            {!tags.length && <p className="muted">还没有标签，可在衣橱顶部「管理标签」中添加。</p>}
+            {!tags.length && (
+              <p className="muted">还没有标签，可在「更多衣橱工具 → 管理标签」中添加。</p>
+            )}
             <p className="muted">选择即生效，每组可选一项。</p>
             <div className="actions">
               <Button variant="outline" disabled={!extraCount} onClick={resetExtra}>

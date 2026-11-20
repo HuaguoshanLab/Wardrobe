@@ -14,6 +14,7 @@ test('W3 read-only navigation, drafts, impact and mobile controls', async ({
   })
   await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }))
   await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('link', { name: '补充与处理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '补充与处理', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '手工添加', exact: true }).click()

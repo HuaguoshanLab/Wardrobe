@@ -1,18 +1,3 @@
-.wardrobe-heading-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.wardrobe-tag-trigger {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--primary);
-  background: white;
-}
 .wardrobe-choice-group {
   border: 0;
   padding: 0;

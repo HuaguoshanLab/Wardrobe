@@ -3,9 +3,18 @@ import { CategoryRail, WardrobeFilters } from './filters'
 import './wardrobe-browser.css'
 import { Link, useSearchParams } from 'react-router'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Shirt, Plus } from 'lucide-react'
+import {
+  ChartColumn,
+  ClipboardList,
+  Layers,
+  ListChecks,
+  Plus,
+  Shirt,
+  WashingMachine,
+} from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { getGarments, getTags, getTaxonomy } from './api'
+import { HeaderTools } from '../../components/ui/header-tools'
 import { Tags } from './tags'
 import { GarmentImage } from './image'
 import './wardrobe-controls.css'
@@ -78,46 +87,42 @@ export function WardrobePage() {
   }
   return (
     <section className="wardrobe-page">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">EVERY PIECE, IN PLACE</span>
-          <h1>我的衣橱</h1>
-          <p>衣服、鞋和配饰，按你的方式整理。</p>
-        </div>
-        <div className="wardrobe-heading-actions">
-          <Tags />
+      <header className="library-heading">
+        <h1>我的衣橱</h1>
+        <div className="library-actions">
           <Link className="button button-primary" to="/imports">
-            <Plus size={18} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
             录入衣服
           </Link>
+          <HeaderTools label="更多衣橱工具">
+            <Link to="/collections/manual" state={{ manualReturn: `/wardrobe?${searchParams}` }}>
+              <Shirt size={18} aria-hidden="true" />
+              手动搭配
+            </Link>
+            <Link to="/wardrobe/care">
+              <WashingMachine size={18} aria-hidden="true" />
+              洗衣与批量管理
+            </Link>
+            <Tags />
+            <Link to="/wardrobe/inventory">
+              <ClipboardList size={18} aria-hidden="true" />
+              四季盘点
+            </Link>
+            <Link to="/wardrobe/organization">
+              <ListChecks size={18} aria-hidden="true" />
+              补充与处理
+            </Link>
+            <Link to="/wardrobe/seasonal">
+              <Layers size={18} aria-hidden="true" />
+              换季整理
+            </Link>
+            <Link to="/wardrobe/usage">
+              <ChartColumn size={18} aria-hidden="true" />
+              利用情况
+            </Link>
+          </HeaderTools>
         </div>
-      </div>
-      <nav className="wardrobe-daily-nav" aria-label="衣橱日常操作">
-        <Link
-          className="button button-outline"
-          to="/collections/manual"
-          state={{ manualReturn: `/wardrobe?${searchParams}` }}
-        >
-          手动搭配
-        </Link>
-        <Link className="button button-outline" to="/wardrobe/care">
-          洗衣与批量管理
-        </Link>
-      </nav>
-      <nav className="wardrobe-management-nav" aria-label="衣橱整理">
-        <Link to="/wardrobe/inventory">
-          <strong>四季盘点</strong>
-        </Link>
-        <Link to="/wardrobe/organization">
-          <strong>补充与处理</strong>
-        </Link>
-        <Link to="/wardrobe/seasonal">
-          <strong>换季整理</strong>
-        </Link>
-        <Link to="/wardrobe/usage">
-          <strong>利用情况</strong>
-        </Link>
-      </nav>
+      </header>
       <WardrobeFilters
         filters={filters}
         fields={taxonomy.data?.fields ?? {}}

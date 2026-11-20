@@ -1,24 +1,11 @@
 @import './calendar.css';
 @import './record-detail.css';
 @import './record-card.css';
-@import './records-heading.css';
 .records-page {
   display: flex;
   flex-direction: column;
   height: calc(100dvh - 160px);
   min-height: 380px;
-}
-.records-page > .page-heading {
-  margin-bottom: 20px;
-  flex-shrink: 0;
-}
-.records-page h1 {
-  margin: 0;
-}
-.records-page .page-heading p {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 8px 0 0;
 }
 .records-tabs {
   display: flex;

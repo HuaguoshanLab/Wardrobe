@@ -13,6 +13,7 @@ test('deployed care reads current garments and confirmation without writing', as
     return route.abort('blockedbyclient')
   })
   await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('link', { name: '洗衣与批量管理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '洗衣与批量管理' })).toBeVisible()
   const loaded = page.waitForResponse(

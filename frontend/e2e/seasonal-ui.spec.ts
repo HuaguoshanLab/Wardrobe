@@ -12,6 +12,7 @@ test('W4 read-only entry, create cancellation and responsive navigation', async 
     return route.abort()
   })
   await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('link', { name: '换季整理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '换季整理', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '选择季节与范围' }).click()

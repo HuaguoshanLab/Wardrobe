@@ -13,6 +13,7 @@ test('W2 real read-only pages, nested drafts and narrow screen controls', async 
   })
   await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }))
   await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('link', { name: '四季盘点', exact: true }).click()
   for (const name of ['春 季', '夏 季', '秋 季', '冬 季']) {
     await page.getByRole('button', { name, exact: true }).click()

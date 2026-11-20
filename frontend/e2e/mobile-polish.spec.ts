@@ -26,6 +26,7 @@ test('tag drafts survive Back and nested confirmation; discard clears history', 
 }, info) => {
   await page.goto('/settings')
   await page.getByRole('link', { name: '我的衣橱', exact: true }).click()
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('button', { name: '管理标签' }).click()
   await page.getByLabel('新标签', { exact: true }).fill('尚未保存的标签')
   await page.goBack()
@@ -38,6 +39,9 @@ test('tag drafts survive Back and nested confirmation; discard clears history', 
   await expect(confirm).toBeVisible()
   await page.screenshot({ path: info.outputPath('tag-discard.png') })
   await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '更多衣橱工具' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '管理标签' })).toBeFocused()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => !!history.state?.__wardrobeSheet)).toBe(false)
   await page.goBack()

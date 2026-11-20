@@ -1,0 +1,66 @@
+.library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+.library-heading h1 {
+  margin: 0;
+}
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.library-actions .button {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.header-tools-trigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  color: var(--primary);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+.header-tools-trigger:hover,
+.header-tools-trigger[data-popup-open] {
+  background: var(--soft);
+}
+.header-tools-position {
+  z-index: 35;
+}
+.header-tools-popup {
+  min-width: 172px;
+  max-height: var(--available-height);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(29 48 37 / 12%);
+  padding: 6px;
+}
+.header-tools-popup :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.header-tools-popup :is(a, button):is(:focus-visible, :hover, :active) {
+  background: var(--soft);
+}

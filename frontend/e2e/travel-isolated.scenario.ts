@@ -47,6 +47,7 @@ test('travel: draft recovery, lost response, multi-day generation, packing, fixe
     if (r.method() === 'POST' && r.url().endsWith('/generate')) generations++
   })
   await page.goto('/collections')
+  await page.getByRole('button', { name: '更多穿搭工具' }).click()
   await page.getByRole('link', { name: '旅行胶囊衣橱', exact: true }).click()
   await page.getByRole('button', { name: '新建旅行计划' }).click()
   await page.getByLabel('行程名称').fill(name)

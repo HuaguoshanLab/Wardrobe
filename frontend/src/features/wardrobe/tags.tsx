@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Tags as TagsIcon } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/http'
@@ -8,6 +8,7 @@ import { getTags, tagSchema } from './api'
 
 type Tag = { id: string; name: string; version: number }
 export function Tags() {
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [discard, setDiscard] = useState(false)
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -59,6 +60,7 @@ export function Tags() {
     <>
       <Sheet
         title={mode === 'rename' ? '修改标签名称' : mode === 'delete' ? '删除标签' : '管理标签'}
+        finalFocus={triggerRef}
         open={open}
         onOpenChange={(value) => {
           if (!mutation.isPending) {
@@ -71,8 +73,9 @@ export function Tags() {
           }
         }}
         trigger={
-          <button className="wardrobe-tag-trigger" aria-label="管理标签" title="管理标签">
+          <button type="button" ref={triggerRef}>
             <TagsIcon size={18} aria-hidden="true" />
+            管理标签
           </button>
         }
       >
@@ -198,6 +201,7 @@ export function Tags() {
       <Sheet
         title="放弃未保存的标签？"
         trigger={<span hidden />}
+        finalFocus={() => (open ? true : triggerRef.current)}
         open={discard}
         onOpenChange={setDiscard}
       >

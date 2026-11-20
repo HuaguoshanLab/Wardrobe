@@ -59,6 +59,7 @@ for (const [width, height] of [
       width,
     )
     await page.screenshot({ path: info.outputPath('wardrobe-entry.png') })
+    await page.getByRole('button', { name: '更多衣橱工具' }).click()
     await page.getByRole('link', { name: '洗衣与批量管理', exact: true }).click()
     await page.getByRole('checkbox', { name: '选择：浅蓝色棉质衬衫', exact: true }).check()
     await expect(page.getByRole('button', { name: '只看已选（1）' })).toBeVisible()

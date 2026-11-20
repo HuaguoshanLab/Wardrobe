@@ -45,7 +45,8 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
     if (r.method() === 'POST' && /\/(analyze|generate)$/.test(r.url())) calls++
   })
   await page.goto('/collections')
-  await page.getByRole('link', { name: '参考图搭配 →' }).click()
+  await page.getByRole('button', { name: '更多穿搭工具' }).click()
+  await page.getByRole('link', { name: '参考图搭配' }).click()
   await page.getByLabel('选择参考图').setInputFiles('e2e/fixtures/shirt.png')
   await page.getByRole('button', { name: '上传参考图', exact: true }).click()
   await expect(page).toHaveURL(/\/collections\/reference\/[\w-]+$/)

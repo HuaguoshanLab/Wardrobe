@@ -62,6 +62,7 @@ test('P7.1: manual save, immutable edit, favorite and explicit reuse without AI'
   })
   const current = (await (await request.get('/api/v1/outfit-sessions/current')).json()).data
   await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '更多衣橱工具' }).click()
   await page.getByRole('link', { name: '手动搭配', exact: true }).click()
   await select(page, name)
   await page.reload()
