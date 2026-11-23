@@ -130,6 +130,6 @@ def decide(garment_id: UUID, payload: DecisionInput, key: str) -> GarmentView:
                 f"organization:{key}",
                 sync_decisions=False,
             )
-        result = garment_view(db, g)
+        result = garment_view(g)
         save_receipt(db, op, key, digest, result.model_dump(mode="json"))
         return result

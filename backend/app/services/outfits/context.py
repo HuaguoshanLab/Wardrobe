@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.core.errors import AppError
 from app.db.models import utcnow
@@ -41,6 +42,7 @@ def prepare_context(job_id: UUID, token: UUID) -> dict[str, JsonValue]:
         garments = list(
             db.scalars(
                 select(Garment)
+                .options(joinedload(Garment.image_asset))
                 .where(
                     *eligible_filter(),
                 )
@@ -62,7 +64,7 @@ def prepare_context(job_id: UUID, token: UUID) -> dict[str, JsonValue]:
             "preference_version": pref.preference_version,
             "city": pref.city,
             "candidates": [
-                garment_view(db, g).model_dump(
+                garment_view(g).model_dump(
                     mode="json", exclude={"lifecycle", "ownership", "subtype_id"}
                 )
                 for g in garments

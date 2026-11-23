@@ -60,7 +60,7 @@ def create(payload: SeasonalCreate, key: str) -> SeasonalView:
                 SeasonalItem(
                     session_id=row.id,
                     garment_id=g.id,
-                    snapshot=garment_view(db, g).model_dump(mode="json"),
+                    snapshot=garment_view(g).model_dump(mode="json"),
                 )
             )
         db.flush()

@@ -10,11 +10,11 @@ from app.db.wardrobe import Garment
 from app.media.storage import path_for
 from app.schemas.outfits import ItemSnapshot
 from app.schemas.wardrobe import Attributes
-from app.services.wardrobe import asset
+from app.services.wardrobe import require_asset
 
 
 def snapshot(db: Session, garment: Garment, tags: dict[str, str]) -> ItemSnapshot:
-    media = asset(db, garment.image_asset_id)
+    media = require_asset(garment.image_asset)
     key = (
         media.cutout_key
         if garment.attributes.get("display_variant") == "cutout"

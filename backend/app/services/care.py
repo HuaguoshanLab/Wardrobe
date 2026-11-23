@@ -66,13 +66,13 @@ def change(db: Session, item: CareItem) -> tuple[GarmentView, bool]:
         if len(updated) > 30:
             raise AppError("TAG_LIMIT", "添加后超过 30 个标签，请减少所选标签", 422)
         if existing == updated:
-            return garment_view(db, g), False
+            return garment_view(g), False
         return patch_garment_in(db, g.id, g.version, {"custom_tag_ids": updated}), True
     changes: dict[str, JsonValue]
     if action == "mark_washing":
         if available == "unavailable":
             if reason == "washing":
-                return garment_view(db, g), False
+                return garment_view(g), False
             raise AppError("STATE_CONFLICT", "当前因维修或其他原因不可穿，请逐件处理状态")
         changes = {"availability": "unavailable", "unavailable_reason": "washing"}
     elif action == "wash_done":
@@ -82,7 +82,7 @@ def change(db: Session, item: CareItem) -> tuple[GarmentView, bool]:
     else:
         target = item.location if action == "location_set" else None
         if g.lifecycle.get("location") == target:
-            return garment_view(db, g), False
+            return garment_view(g), False
         changes = {"location": target}
     result = apply_in(
         db,

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue, ValidationError
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -149,7 +150,11 @@ def publish(
         garments = {
             g.id: g
             for g in db.scalars(
-                select(Garment).where(Garment.id.in_(ids)).order_by(Garment.id).with_for_update()
+                select(Garment)
+                .options(selectinload(Garment.image_asset))
+                .where(Garment.id.in_(ids))
+                .order_by(Garment.id)
+                .with_for_update()
             )
         }
         versions = cast(dict[str, JsonValue], data["candidate_versions"])

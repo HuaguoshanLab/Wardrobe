@@ -98,7 +98,7 @@ def view(db: Session, row: SeasonalSession) -> SeasonalView:
         .order_by(SeasonalItem.garment_id)
     ):
         g = db.get(Garment, item.garment_id)
-        current = garment_view(db, g) if g and not g.deleted_at else None
+        current = garment_view(g) if g and not g.deleted_at else None
         items.append(
             SeasonalItemView(
                 garment_id=item.garment_id,

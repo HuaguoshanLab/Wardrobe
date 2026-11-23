@@ -180,7 +180,7 @@ def apply_in(
         from app.services.organization_decisions import sync_lifecycle
 
         sync_lifecycle(db, garment, action)
-    result = garment_view(db, garment)
+    result = garment_view(garment)
     save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
     return result
 

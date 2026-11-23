@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import or_, select
+from sqlalchemy.orm import joinedload
 
 from app.core.errors import AppError
 from app.db.session import session_factory
@@ -29,18 +30,22 @@ def list_garments(
     location: str | None = None,
 ) -> GarmentList:
     with session_factory()() as db:
-        query = select(Garment).where(
-            *catalog_filters(
-                q,
-                category,
-                season,
-                occasion,
-                availability,
-                tag_id,
-                ownership,
-                exclude_demo=exclude_demo,
-            ),
-            *location_filter(location_mode, location),
+        query = (
+            select(Garment)
+            .options(joinedload(Garment.image_asset))
+            .where(
+                *catalog_filters(
+                    q,
+                    category,
+                    season,
+                    occasion,
+                    availability,
+                    tag_id,
+                    ownership,
+                    exclude_demo=exclude_demo,
+                ),
+                *location_filter(location_mode, location),
+            )
         )
         if unavailable_reason:
             query = query.where(
@@ -62,6 +67,6 @@ def list_garments(
             )
         )
         return GarmentList(
-            items=[garment_view(db, item) for item in rows[:limit]],
+            items=[garment_view(item) for item in rows[:limit]],
             next_cursor=rows[limit - 1].id if len(rows) > limit else None,
         )

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from pydantic import JsonValue
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.models import Base, utcnow
 
@@ -37,6 +37,7 @@ class Garment(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     owner_id: Mapped[UUID]
     image_asset_id: Mapped[UUID] = mapped_column(ForeignKey("media_assets.id"))
+    image_asset: Mapped[MediaAsset] = relationship(viewonly=True)
     attributes: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
     lifecycle: Mapped[dict[str, JsonValue]] = mapped_column(
         JSONB, default=dict, server_default="{}"

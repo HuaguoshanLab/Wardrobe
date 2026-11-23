@@ -17,11 +17,14 @@ from app.services.garment_state import check_subtype, record, state
 from app.services.operations import owner_id
 
 
-def asset(db: Session, media_id: UUID) -> MediaAsset:
-    value = db.get(MediaAsset, media_id)
+def require_asset(value: MediaAsset | None) -> MediaAsset:
     if value is None:
         raise AppError("NOT_FOUND", "图片不存在", 404)
     return value
+
+
+def asset(db: Session, media_id: UUID) -> MediaAsset:
+    return require_asset(db.get(MediaAsset, media_id))
 
 
 def image_url(media: MediaAsset, variant: str = "original") -> str | None:
@@ -44,8 +47,8 @@ def validate_attributes(db: Session, attributes: Attributes, media: MediaAsset) 
     return errors
 
 
-def garment_view(db: Session, garment: Garment) -> GarmentView:
-    media = asset(db, garment.image_asset_id)
+def garment_view(garment: Garment) -> GarmentView:
+    media = require_asset(garment.image_asset)
     attrs = Attributes.model_validate(garment.attributes)
     return GarmentView(
         **attrs.model_dump(),
@@ -84,7 +87,7 @@ def patch_garment_in(
     if garment.version != version:
         raise AppError("VERSION_CONFLICT", "衣服已更新，请重新读取后编辑")
     attrs = Attributes.model_validate({**garment.attributes, **changes})
-    errors = validate_attributes(db, attrs, asset(db, garment.image_asset_id))
+    errors = validate_attributes(db, attrs, require_asset(garment.image_asset))
     if errors:
         raise AppError("VALIDATION_ERROR", "；".join(errors), 422)
     check_subtype(db, garment.subtype_id, attrs.category, retained=True)
@@ -101,7 +104,7 @@ def patch_garment_in(
             utcnow().astimezone(ZoneInfo("Asia/Shanghai")).date(),
         )
     db.flush()
-    return garment_view(db, garment)
+    return garment_view(garment)
 
 
 def delete_garment(garment_id: UUID, version: int) -> None:

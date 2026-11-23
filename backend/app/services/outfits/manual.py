@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.db.collections import WearRecord
@@ -31,6 +32,7 @@ def create(payload: ManualOutfitInput, key: str) -> ManualOutfitResult:
         garments = list(
             db.scalars(
                 select(Garment)
+                .options(selectinload(Garment.image_asset))
                 .where(Garment.id.in_(requested))
                 .order_by(Garment.id)
                 .with_for_update()

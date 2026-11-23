@@ -82,7 +82,7 @@ def garments(
 @router.get("/garments/{garment_id}", response_model=Envelope[GarmentView])
 def garment(request: Request, response: Response, garment_id: UUID) -> Envelope[GarmentView]:
     with session_factory()() as db:
-        result = garment_view(db, find_garment(db, garment_id))
+        result = garment_view(find_garment(db, garment_id))
         response.headers["ETag"] = f'"{result.version}"'
         return Envelope(data=result, request_id=request_id(request))
 

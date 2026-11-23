@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue, ValidationError
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.db.models import utcnow
@@ -85,6 +86,7 @@ def publish(
                 g.id: g
                 for g in db.scalars(
                     select(Garment)
+                    .options(selectinload(Garment.image_asset))
                     .where(Garment.id.in_(ids))
                     .order_by(Garment.id)
                     .with_for_update()

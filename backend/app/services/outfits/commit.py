@@ -2,6 +2,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.db.models import utcnow
@@ -41,7 +42,11 @@ def commit_result(job_id: UUID, token: UUID) -> None:
         wanted = {gid for p in output.outfits for gid in p.garment_ids}
         rows = list(
             db.scalars(
-                select(Garment).where(Garment.id.in_(wanted)).order_by(Garment.id).with_for_update()
+                select(Garment)
+                .options(selectinload(Garment.image_asset))
+                .where(Garment.id.in_(wanted))
+                .order_by(Garment.id)
+                .with_for_update()
             )
         )
         original = {UUID(str(c["id"])): c for c in context.candidates}
