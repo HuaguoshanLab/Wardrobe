@@ -3,21 +3,20 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
-function marker(name: string) {
-  execFileSync('docker', [
-    'exec',
-    'wardrobe-p6-regression-worker-1',
-    'touch',
-    `/data/control/p6-${name}`,
-  ])
-}
-
 test('A-12: running generation survives reload and a new browser context without another call', async ({
   page,
   request,
   browser,
-}) => {
+  baseURL,
+}, testInfo) => {
   expect(process.env.P6_ISOLATED_REGRESSION).toBe('1')
+  const unified = testInfo.config.configFile?.endsWith('/playwright.verify.config.ts')
+  const project = unified ? process.env.WARDROBE_VERIFY_PROJECT : 'wardrobe-p6-regression'
+  if (unified) expect(project).toMatch(/^wardrobe-verify-[a-z0-9]{8}$/)
+  else expect(baseURL).toBe('http://localhost:8099')
+  const worker = `${project}-worker-1`
+  const marker = (name: string) =>
+    execFileSync('docker', ['exec', worker, 'touch', `/data/control/p6-${name}`])
   const upload = await request.post('/api/v1/imports/photos', {
     headers: { 'Idempotency-Key': randomUUID() },
     multipart: {
@@ -61,7 +60,7 @@ test('A-12: running generation survives reload and a new browser context without
           'docker',
           [
             'exec',
-            'wardrobe-p6-regression-worker-1',
+            worker,
             'python',
             '-c',
             "from pathlib import Path; print(Path('/data/control/p6-outfit-paused').exists())",
@@ -86,9 +85,10 @@ test('A-12: running generation survives reload and a new browser context without
     await expect.poll(() => disconnected).toBeGreaterThan(0)
     await expect(page.getByText('事件连接中断，正在只读查询任务恢复进度。')).toBeVisible()
     await page.reload()
+    await expect(page.getByRole('button', { name: '请求取消' })).toBeEnabled()
     expect((await job()).status).toBe('running')
     await page.close()
-    const other = await browser.newContext()
+    const other = await browser.newContext({ baseURL })
     try {
       const reopened = await other.newPage()
       watch(reopened)
@@ -104,7 +104,7 @@ test('A-12: running generation survives reload and a new browser context without
           }),
         })
       })
-      await reopened.goto(`http://localhost:8099/outfits/${session.id}`)
+      await reopened.goto(`/outfits/${session.id}`)
       await expect(reopened.getByRole('button', { name: '请求取消' })).toBeEnabled()
       expect((await job()).status).toBe('running')
       await expect.poll(() => expired).toBeGreaterThan(0)
@@ -119,12 +119,12 @@ test('A-12: running generation survives reload and a new browser context without
         'docker',
         [
           'exec',
-          'wardrobe-p6-regression-db-1',
+          `${project}-db-1`,
           'psql',
           '-U',
           'wardrobe',
           '-d',
-          'regression_test',
+          unified ? 'browser_test' : 'regression_test',
           '-Atc',
           `select count(*) from outfit_model_calls where job_id='${jobId}'`,
         ],
@@ -135,13 +135,7 @@ test('A-12: running generation survives reload and a new browser context without
       await other.close()
     }
   } finally {
-    execFileSync('docker', [
-      'exec',
-      'wardrobe-p6-regression-worker-1',
-      'rm',
-      '-f',
-      '/data/control/p6-pause-next-outfit',
-    ])
+    execFileSync('docker', ['exec', worker, 'rm', '-f', '/data/control/p6-pause-next-outfit'])
     marker('resume-outfit')
   }
 })

@@ -8,6 +8,7 @@ export default defineConfig({
     'profile.spec.ts',
     'import-*-isolated.scenario.ts',
     'outfits.spec.ts',
+    'generating-isolated.scenario.ts',
     'collections.spec.ts',
     'restore-isolated.scenario.ts',
     'lifecycle-isolated.scenario.ts',

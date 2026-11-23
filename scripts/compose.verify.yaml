@@ -75,7 +75,15 @@ services:
 
   worker:
     <<: *app
-    command: [python, -m, app.jobs.worker]
+    command: [python, /acceptance/regression_worker.py]
+    environment:
+      <<: *app-env
+      P6_ISOLATED_REGRESSION: "1"
+      PYTHONPATH: /app
+    volumes:
+      - media:/data/media
+      - control:/data/control
+      - ./regression_worker.py:/acceptance/regression_worker.py:ro
     depends_on:
       migrate: {condition: service_completed_successfully}
 

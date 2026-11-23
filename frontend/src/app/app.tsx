@@ -1,5 +1,5 @@
 import { installSheetHistory } from '../components/ui/sheet-history'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   NavLink,
@@ -16,6 +16,8 @@ import './mobile-polish.css'
 import '../features/profile/profile.css'
 import { getCapabilities } from '../features/system/api'
 
+const epochKey = 'wardrobe.data_epoch'
+
 const navigation = [
   { to: '/', label: '今日穿搭', icon: Sparkles },
   { to: '/wardrobe', label: '我的衣橱', icon: Shirt },
@@ -31,21 +33,34 @@ function Shell() {
     queryFn: getCapabilities,
     refetchInterval: 15000,
   })
-  const [epoch, setEpoch] = useState(() => localStorage.getItem('wardrobe.data_epoch') ?? 'initial')
+  const appliedEpoch = useRef(localStorage.getItem(epochKey))
+  const [epoch, setEpoch] = useState<string>()
+  useEffect(() => {
+    const refreshEpoch = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && event.key === epochKey && event.newValue)
+        void queryClient.invalidateQueries({ queryKey: ['capabilities'], exact: true })
+    }
+    window.addEventListener('storage', refreshEpoch)
+    return () => window.removeEventListener('storage', refreshEpoch)
+  }, [queryClient])
   useEffect(() => {
     const next = capability.data?.data_epoch
-    if (!next) return
-    const previous = localStorage.getItem('wardrobe.data_epoch')
-    if (previous && previous !== next) {
-      localStorage.removeItem('wardrobe.diagnostic')
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('wardrobe.') && key !== 'wardrobe.data_epoch')
-          localStorage.removeItem(key)
+    const previous = appliedEpoch.current
+    if (!next || next === previous) return
+    const shared = localStorage.getItem(epochKey)
+    if (shared !== next) {
+      if (shared) {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('wardrobe.') && key !== epochKey) localStorage.removeItem(key)
+        }
       }
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'capabilities' })
+      localStorage.setItem(epochKey, next)
     }
-    localStorage.setItem('wardrobe.data_epoch', next)
-    if (previous && previous !== next) setEpoch(next)
+    appliedEpoch.current = next
+    if (previous) {
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'capabilities' })
+      setEpoch(next)
+    }
   }, [capability.data?.data_epoch, queryClient])
   return (
     <div className="app-shell">

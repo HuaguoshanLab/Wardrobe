@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
-test('isolated browser restore confirms replacement, resumes control progress and clears stale browser state', async ({
+test('restore resumes control progress and clears stale state in both tabs', async ({
   page,
+  context,
   request,
 }, testInfo) => {
   // Each supported configuration checks its isolated target in global setup.
@@ -26,6 +27,22 @@ test('isolated browser restore confirms replacement, resumes control progress an
     },
   })
   expect(changed.ok()).toBe(true)
+  const editor = await context.newPage()
+  await editor.goto('/settings/preferences')
+  const notes = editor.getByLabel('偏好补充')
+  await expect(notes).toHaveValue('P5 isolated state to replace')
+  await expect(editor.locator('.connection')).toHaveText('服务已连接')
+  await notes.fill('恢复前未保存的草稿')
+  const save = editor.getByRole('button', { name: '保存偏好' })
+  await expect(save).toBeEnabled()
+
+  // Deliver the new epoch to the backup tab first, as when the editor is asleep.
+  let wakeEditor!: () => void
+  const sleeping = new Promise<void>((resolve) => (wakeEditor = resolve))
+  await editor.route('**/api/v1/capabilities', async (route) => {
+    await sleeping
+    await route.continue()
+  })
   await page
     .getByLabel('备份文件', { exact: true })
     .setInputFiles({ name: 'isolated.zip', mimeType: 'application/zip', buffer: bytes })
@@ -55,6 +72,13 @@ test('isolated browser restore confirms replacement, resumes control progress an
       timeout: 30000,
     })
     .toBeNull()
+  await page.evaluate(() => localStorage.setItem('wardrobe.test-fresh-draft', 'after restore'))
+  wakeEditor()
+  await expect(notes).toHaveValue(original.preferences.notes ?? '', { timeout: 30000 })
+  await expect(save).toBeDisabled()
+  expect(await editor.evaluate(() => localStorage.getItem('wardrobe.test-fresh-draft'))).toBe(
+    'after restore',
+  )
   expect(
     (await (await request.get('/api/v1/profile/preferences')).json()).data.preferences,
   ).toEqual(original.preferences)

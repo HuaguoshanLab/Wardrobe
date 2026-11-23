@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 settings = get_settings()
 if (
     os.getenv("P6_ISOLATED_REGRESSION") != "1"
-    or make_url(settings.database_url).database != "regression_test"
+    or make_url(settings.database_url).database not in {"regression_test", "browser_test"}
     or settings.provider_mode != "fake"
     or settings.recognition_mode != "fake"
     or settings.qwen_configured
