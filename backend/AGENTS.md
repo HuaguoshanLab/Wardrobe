@@ -1,6 +1,6 @@
 # 后端 AI 开发约定
 
-适用于 `backend/`。先读取并遵守 [根 AGENTS](../AGENTS.md)。
+适用于 `backend/`，与[项目规则](../AGENTS.md)一起生效。
 
 ## 结构与依赖
 
@@ -13,7 +13,7 @@
 
 ## 文件与依赖边界
 
-- 执行根 AGENTS 的文件规模规则。每层按业务域拆文件，不把全部模型放进 `models.py`、全部接口放进 `routes.py`、全部工作流放进 `agent.py`。
+- 每层按业务域拆文件，不把全部模型放进 `models.py`、全部接口放进 `routes.py`、全部工作流放进 `agent.py`。
 - 一次请求的路由、schema、service、repository 可以分层协作，但不为没有独立职责的代码制造转发层；小而内聚的实现可以保持在一起。
 - LangGraph 的 `graph.py` 只组装节点和边；状态、节点、工具、提示模板及 provider 各有明确位置。复杂节点按执行步骤/职责拆分，不仅按行号截断。
 - API 和 worker 调用 service/Agent；service 调用领域规则、repository 或 provider；领域规则不依赖 FastAPI、具体数据库或模型 SDK，repository/provider 不反向导入路由或整张图。
@@ -55,4 +55,4 @@
 - PostgreSQL 特有逻辑、Alembic 和 Checkpointer 集成用 PostgreSQL 测试，不用 SQLite 假装等价。
 - Fake Provider 需要覆盖结构错误、非法衣服 ID、不可用/锁定冲突、超时和中断；其结果不得冒充真实模型。
 - 修改公开 schema 同时更新 OpenAPI 导出、前端类型与契约测试。
-- 更新 [后端 README](README.md) 的实际命令和 [DEVELOPMENT](../docs/DEVELOPMENT.md) 的验证结果，未知或未跑的检查如实说明。
+- 启动或测试命令变化时更新[后端 README](README.md)。

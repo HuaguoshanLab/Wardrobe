@@ -1,17 +1,16 @@
 # 前端 AI 开发约定
 
-适用于 `frontend/`。先读取并遵守 [根 AGENTS](../AGENTS.md)，本文件只规定前端差异。
+适用于 `frontend/`，与[项目规则](../AGENTS.md)一起生效。
 
 ## 依据与边界
 
-- 阅读 [前端 README](README.md)、[架构](../ARCHITECTURE.md)、[产品](../docs/PRODUCT.md)、[契约](../docs/CONTRACTS.md)。
 - 使用已经确定的 React 技术栈；Node 固定 24 LTS。具体依赖版本验证后锁定，不混用包管理器和锁文件。
 - 单页应用通过同源 `/api/v1` 调用后端。前端不直连 PostgreSQL、千问或和风天气，不接触服务私钥。
-- API 字段使用契约命名。前端类型从后端 OpenAPI 生成后不得手改；Zod 负责运行时边界校验，生成策略由初始化阶段落实。
+- API 字段使用契约命名。前端类型从后端 OpenAPI 生成后不得手改；Zod 负责运行时边界校验。
 
 ## 文件与依赖边界
 
-- 执行根 AGENTS 的文件规模规则。`features/wardrobe/` 等是业务目录，内部按实际需要拆成页面、组件、hooks、API 和 schema；不提前创建空壳文件。
+- `features/wardrobe/` 等是业务目录，内部按实际需要拆成页面、组件、hooks、API 和 schema；不提前创建空壳文件。
 - 页面文件负责页面布局和组合；不同时实现 HTTP/SSE 客户端、完整表单校验及全部子组件。
 - hooks 负责查询/更新与状态组合；API 文件负责网络和边界校验；组件负责明确的交互或展示。不要把一个超长页面机械搬进一个超长 hook。
 - `app` 组合 feature；feature 依赖公共 UI、lib 和生成类型。公共层不反向依赖 feature，feature 不跨目录深层导入其他 feature 私有实现。
@@ -33,7 +32,7 @@
 
 ## UI 设计维护
 
-- 本项目已本地安装 `ui-ux-pro-max`，UI 工作读取项目 `.agents/skills/ui-ux-pro-max/SKILL.md`；来源、恢复安装信息和已采用设计见 [界面设计](../docs/design/UI.md)。技能建议不能覆盖产品和接口约束。
+- 沿用[界面设计](../docs/design/UI.md)和现有组件。需要设计建议时再用项目内的 `.agents/skills/ui-ux-pro-max/SKILL.md`，遵守产品和接口约束。
 
 ## 移动端与导入
 
@@ -46,7 +45,7 @@
 
 ## 验证
 
-- 完成相关改动后运行实际存在的类型检查、格式/静态检查、组件或端到端测试。
+- 根据改动选择类型检查、格式和静态检查、组件或端到端测试。
 - 优先测试：刷新不生成、锁定调整、逐行导入、断线恢复、未知字段、图片降级。
 - MSW 用于确定性模拟；真实手机体验尤其定位、文件选择与 HEIC 行为需真机验证，Playwright 模拟不等同于完成真机验证。
-- 运行方式写入 [README](README.md)，实现证据写入 [开发记录](../docs/DEVELOPMENT.md)。
+- 运行方式变化时更新[前端 README](README.md)。
