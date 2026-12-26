@@ -174,19 +174,19 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
   await page.goto('/wardrobe?category=tops')
   const chip = page.locator('button.availability')
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
-  const radio = (name: string) => page.getByRole('radio', { name, exact: true })
   const note = page.getByLabel('决定原因')
   await expect(chip).toHaveText('可穿')
   expect(reads).toBe(0)
   await chip.click()
   const intent = page.getByText('整理意向', { exact: true })
   await expect(page.locator('summary').filter({ hasText: '整理意向' })).toContainText('继续观察')
-  await expect(radio('继续观察')).toBeHidden()
+  await expect(btn('继续观察')).toBeHidden()
   await intent.click()
-  await expect(radio('继续观察')).toBeChecked()
+  await expect(btn('继续观察')).toHaveAttribute('aria-pressed', 'true')
   await expect(note).toHaveValue('试穿')
   expect(reads).toBe(1)
-  await radio('继续保留').check()
+  await btn('继续保留').click()
+  await expect(note).toHaveValue('')
   await note.fill('平时常穿')
   await btn('待洗').click()
   expect(attempted).toHaveLength(0)
@@ -217,6 +217,62 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
   expect(attempted[1].key).not.toBe(attempted[0].key)
   expect(attempted[2]).toEqual(attempted[1])
   expect(attempted).toHaveLength(3)
+})
+
+test('整理意向点选不误提交旧原因，连点与网络中断只重试同一笔', async ({ page }) => {
+  const path = '**/api/v1/garments/' + id
+  const requests: { body: Record<string, unknown>; key?: string }[] = []
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const latest = () => ({
+    ...base,
+    manual_decision: requests.length ? { state: 'observe', version: 1, note: '' } : null,
+  })
+  await page.route(path, (r) => r.fulfill({ json: envelope(latest()) }))
+  await page.route(path + '/edit', async (r) => {
+    const req = r.request()
+    requests.push({ body: req.postDataJSON(), key: req.headers()['idempotency-key'] })
+    if (requests.length === 1) {
+      await held
+      return r.abort('failed')
+    }
+    return r.fulfill({ json: envelope(latest()) })
+  })
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/wardrobe/' + id)
+  await page.locator('button.detail-state').click()
+  await page.getByText('整理意向', { exact: true }).click()
+  await btn('未决定').click()
+  await btn('继续观察').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(btn('保存状态')).toHaveCount(0)
+  await btn('待处理').click()
+  await page.getByLabel('决定原因').fill('  ')
+  await btn('保存状态').click()
+  await expect(page.getByLabel('决定原因')).toBeFocused()
+  await page.getByLabel('决定原因').fill('只用于待处理')
+  expect(requests).toHaveLength(0)
+  try {
+    await btn('继续观察').dblclick()
+    await expect(btn('继续观察')).toBeDisabled()
+    await expect(btn('待洗')).toBeDisabled()
+    await expect(btn('保存状态')).toHaveCount(0)
+    await expect.poll(() => requests.length).toBe(1)
+    expect(requests[0].body.decision).toEqual({ state: 'observe', note: '', expected_version: 0 })
+    expect(requests[0].body).not.toHaveProperty('wear')
+  } finally {
+    release()
+  }
+  await expect(btn('重发同一操作')).toBeEnabled()
+  await page.reload()
+  await expect(btn('重发同一操作')).toBeEnabled()
+  expect(requests).toHaveLength(1)
+  await btn('重发同一操作').click()
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible()
+  expect(requests[0].key).toBeTruthy()
+  expect(requests).toEqual([requests[0], requests[0]])
 })
 
 test('卡片读取失败可重试，编辑中途单品已退出时不再提交原状态', async ({ page }) => {

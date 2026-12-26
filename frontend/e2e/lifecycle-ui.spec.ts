@@ -28,7 +28,7 @@ test('lifecycle browsing and closing forms never write or generate', async ({
   await expect(page.getByRole('button', { name: '更改状态' })).toHaveCount(0)
   await page.locator('button.detail-state').click()
   await expect(page.getByRole('group', { name: '穿着状态' })).toBeVisible()
-  const intent = page.getByRole('radiogroup', { name: '整理意向' })
+  const intent = page.getByRole('group', { name: '整理意向' })
   await expect(intent).toBeHidden()
   await page.getByText('整理意向', { exact: true }).click()
   await expect(intent).toBeVisible()

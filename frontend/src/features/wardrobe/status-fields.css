@@ -52,7 +52,7 @@
   color: var(--primary);
   font-size: 14px;
 }
-.item-status-fields .wear-options button {
+.item-status-fields .item-decisions button {
   padding: 0;
   min-width: 0;
   border: none;
@@ -61,18 +61,18 @@
   cursor: pointer;
   background: none;
 }
-.item-status-fields .wear-options button:disabled {
+.item-status-fields .item-decisions button:disabled {
   cursor: default;
 }
-.item-status-fields .wear-options button:focus-visible {
+.item-status-fields .item-decisions button:focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
-.item-status-fields .wear-options button[aria-pressed='true'] span {
+.item-status-fields .item-decisions button[aria-pressed='true'] span {
   border-color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
-.item-status-fields .wear-options button:not(:disabled):active span {
+.item-status-fields .item-decisions button:not(:disabled):active span {
   background: var(--soft);
 }
 .detail-editor .item-status-fields > .editor-group {
@@ -105,7 +105,7 @@
 .item-status-fields .wear-options svg {
   flex-shrink: 0;
 }
-.item-status-fields .wear-options button[aria-pressed='true'] span,
+.item-status-fields .item-decisions button[aria-pressed='true'] span,
 .item-status-fields .item-decisions input:checked + span {
   color: var(--primary);
   background: var(--soft);

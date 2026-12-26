@@ -43,6 +43,9 @@ export function currentWear(item: GarmentDetail): WearChange['state'] {
   return state === 'unavailable' && item.lifecycle.unavailable_reason === 'other' ? 'other' : state
 }
 type Decision = NonNullable<Draft['decision']>
+export function needsReason(state: Decision['state']) {
+  return state === 'keep' || state === 'pending'
+}
 type DetailField =
   | 'condition'
   | 'fit'
@@ -124,11 +127,18 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
       setSession(null)
       setIssue('')
       const updated = client.getQueryData<GarmentDetail>(['garment', id])
-      if (session?.statusOnly && updated && currentWear(updated) !== currentWear(session.base)) {
-        const state = currentWear(updated)
-        if (state === 'washing') return onSaved('已加入洗衣清单')
-        if (state === 'available') return onSaved('已恢复可穿')
-        if (state === 'unavailable' || state === 'other') return onSaved('已设为暂不可用')
+      if (session?.statusOnly && updated) {
+        const wear = currentWear(updated)
+        if (wear !== currentWear(session.base)) {
+          if (wear === 'washing') return onSaved('已加入洗衣清单')
+          if (wear === 'available') return onSaved('已恢复可穿')
+          if (wear === 'unavailable' || wear === 'other') return onSaved('已设为暂不可用')
+        }
+        const intent = updated.manual_decision?.state
+        if (intent !== session.base.manual_decision?.state) {
+          if (intent === 'observe') return onSaved('已设为继续观察')
+          if (intent === 'undecided') return onSaved('已撤销整理意向')
+        }
       }
       onSaved('已保存')
     },
@@ -141,7 +151,8 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
   const hasDetails =
     !!draft &&
     (!!draft.wear || Object.keys(draft.details).length > 0 || draft.subtype_name !== undefined)
-  const dirty = !!draft && (hasDetails || !!draft.decision || Object.keys(draft.changes).length > 0)
+  const editingItem = hasDetails || (!!draft && Object.keys(draft.changes).length > 0)
+  const dirty = editingItem || !!draft?.decision
   // A date or note cannot be saved alone. Keep it if the user reselects the original state.
   const recordNeedsWear =
     !!session?.statusOnly &&
@@ -210,29 +221,52 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
       delete next.subtype_name
       return mergeField(base, next, 'subtype_id', value || null)
     })
-  const setChoice = (patch: Partial<Pick<Decision, 'state' | 'note'>>) =>
-    change((draft, base) => {
-      const before = manualChoice(base, draft.wear)
-      const decision = { ...(draft.decision ?? before), ...patch }
-      if (decision.state === 'undecided') decision.note = ''
-      return {
-        ...draft,
-        decision:
-          decision.state === before.state && decision.note === before.note ? undefined : decision,
+  // Only explicit taps in the status sheet may send a single change immediately.
+  // Never submit through a refetch, restoring a draft or typing in a note.
+  const sendInstant = (patch: { wear: WearChange } | { decision: Decision }) => {
+    if (!session?.statusOnly || op.busy || reading) return
+    const next = { ...initial(session.base), ...patch }
+    setIssue('')
+    notify('')
+    setSession({ ...session, draft: next, instant: true })
+    op.send(path, 'POST', next satisfies components['schemas']['GarmentEdit'])
+  }
+  const setChoice = (
+    patch: Pick<Decision, 'state'> | Pick<Decision, 'note'>,
+    immediate = false,
+  ) => {
+    if (!session || !draft || op.busy || reading) return
+    const before = manualChoice(session.base, draft.wear)
+    const selected = draft.decision ?? before
+    const decision = { ...selected, ...patch }
+    if ('state' in patch) {
+      if (patch.state === selected.state) return
+      // A reason belongs to its intent. Reselecting the saved intent restores its own note.
+      decision.note = patch.state === before.state ? before.note : ''
+      if (
+        immediate &&
+        session.statusOnly &&
+        !editingItem &&
+        !recordNeedsWear &&
+        patch.state !== before.state &&
+        !needsReason(patch.state)
+      ) {
+        sendInstant({ decision })
+        return
       }
-    })
-  // Only a direct tap in an untouched status sheet may commit immediately.
-  // Never auto-submit through an effect, a refreshed query or a restored draft.
+    }
+    change((d) => ({
+      ...d,
+      decision:
+        decision.state === before.state && decision.note === before.note ? undefined : decision,
+    }))
+  }
   const setWear = (state: WearChange['state'], immediate = false) => {
     if (!session || !draft || op.busy || reading) return
     const current = currentWear(session.base)
     if ((draft.wear?.state ?? current) === state) return
     if (immediate && session.statusOnly && !dirty && current !== 'repair' && state !== 'repair') {
-      const next = { ...initial(session.base), wear: { state } }
-      setIssue('')
-      notify('')
-      setSession({ ...session, draft: next, instant: true })
-      op.send(path, 'POST', next satisfies components['schemas']['GarmentEdit'])
+      sendInstant({ wear: { state } })
       return
     }
     change((d) => ({

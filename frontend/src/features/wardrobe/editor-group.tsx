@@ -18,6 +18,8 @@ export function EditorGroup({
     const el = ref.current
     el.open = true
     const frame = requestAnimationFrame(() => {
+      // A fast tap may have already placed the cursor in the newly revealed fields.
+      if (!el.open || el.contains(el.ownerDocument.activeElement)) return
       el.scrollIntoView?.({ block: 'start' })
       el.querySelector('summary')?.focus({ preventScroll: true })
     })
