@@ -50,7 +50,12 @@ export function AnchorNotice({
       className="panel anchor-notice"
       aria-label="指定搭配单品"
     >
-      <h2>围绕这件搭配</h2>
+      <header>
+        <h2>围绕这件搭配</h2>
+        <button className="text-link" disabled={busy} onClick={onRemove} aria-label="移除指定单品">
+          移除指定
+        </button>
+      </header>
       {!valid ? (
         <p role="alert">指定单品无效，请移除后重新选择。</p>
       ) : query.isPending ? (
@@ -78,25 +83,20 @@ export function AnchorNotice({
                 <p className="anchor-availability">{blocked ? reason : '可穿 · 生成时保留这件'}</p>
               </div>
             </div>
-            <p className="anchor-help" role={blocked ? 'alert' : undefined}>
-              {blocked
-                ? '暂时不能生成。可返回利用情况处理状态，或移除指定后继续。'
-                : '先填写下面的条件，点击“生成搭配”才开始；已有搭配仍保留。'}
-            </p>
+            {blocked && (
+              <p className="anchor-help" role="alert">
+                请先检查单品状态，或移除指定后继续。
+              </p>
+            )}
           </>
         )
       )}
-      <div className="anchor-actions">
-        <Button variant="outline" disabled={busy} onClick={onRemove}>
-          移除指定单品
-        </Button>
-        {blocked && returnTo && (
-          <Link className="text-link" to={returnTo}>
-            回到列表处理
-          </Link>
-        )}
-      </div>
-      <p className="anchor-footnote">移除不会清空已填写的条件。</p>
+      {blocked && returnTo && (
+        <Link className="text-link" to={returnTo}>
+          回到列表处理
+        </Link>
+      )}
+      <p className="anchor-footnote">移除不影响其他条件，生成后仍保留原搭配。</p>
     </section>
   )
 }

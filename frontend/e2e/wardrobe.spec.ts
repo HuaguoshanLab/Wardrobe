@@ -42,22 +42,80 @@ for (const source of ['photos', 'excel'] as const) {
     const name = `E2E-${source}-${testInfo.project.name}-${Date.now()}`
     await page.getByLabel('名称', { exact: true }).fill(name)
     await page.getByLabel('品类', { exact: true }).selectOption('shoes')
-    await page.getByRole('button', { name: '保存修改' }).click()
-    await expect(page.getByRole('button', { name: '关闭编辑' })).toHaveCount(0)
+    const save = async () => {
+      const response = page.waitForResponse(
+        (r) => r.request().method() === 'PATCH' && r.url().includes('/rows/'),
+      )
+      await page.getByRole('button', { name: '保存修改' }).click()
+      return response
+    }
+    let saved = await save()
+    // A background cutout can finish after the row becomes editable.
+    if (saved.status() === 409) {
+      expect((await saved.json()).error.code).toBe('VERSION_CONFLICT')
+      const refresh = page.getByRole('button', { name: '保留草稿并读取新版本' })
+      await expect(refresh).toBeFocused()
+      await refresh.click()
+      await expect(page.getByText('已读取新版本，手动修改已保留。请核对后再次保存。')).toBeVisible()
+      await expect(page.getByLabel('名称', { exact: true })).toHaveValue(name)
+      await expect(page.getByLabel('品类', { exact: true })).toHaveValue('shoes')
+      saved = await save()
+    }
+    expect(saved.ok(), await saved.text()).toBeTruthy()
+    await expect(page.getByRole('dialog', { name: /修改属性/ })).toHaveCount(0)
     await page.screenshot({
       path: `/private/tmp/wardrobe-p2-${source}-${testInfo.project.name}-review.png`,
       fullPage: true,
     })
     await page.getByRole('button', { name: '核对入库', exact: true }).click()
-    await page.getByRole('button', { name: '确认入库', exact: true }).click()
+    const review = page.getByRole('dialog', { name: '确认将 1 件加入衣橱？' })
+    const confirm = review.getByRole('button', { name: '确认入库', exact: true })
+    const added = page.getByText('本次确认：1 件已入库。')
+    const changed = review.getByText('已显示最新内容，请重新核对后再确认。')
+    const recheck = page.getByRole('button', { name: '重新核对 1 件' })
+    await expect(review).toContainText(name)
+    await confirm.click()
+    // Cutout can also finish after saving. Re-read the changed item before a new confirmation.
+    await expect(added.or(changed).or(recheck)).toBeVisible()
+    if (!(await added.isVisible())) {
+      if (await recheck.isVisible()) {
+        await expect(page.getByText('本次确认：0 件已入库。')).toBeVisible()
+        await recheck.click()
+      } else await expect(changed).toBeVisible()
+      await expect(review).toContainText(name)
+      await expect(review).toContainText('鞋')
+      await confirm.click()
+    }
+    await expect(added).toBeVisible()
     await page.getByRole('button', { name: '已入库', exact: true }).click()
     await expect(page.getByRole('link', { name: '查看单品', exact: true })).toBeVisible()
     await page.getByRole('link', { name: '查看单品', exact: true }).click()
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     const garmentId = page.url().split('/').at(-1)!
     try {
-      await page.getByRole('button', { name: '设为不可用' }).click()
-      await expect(page.getByRole('status')).toHaveText('已保存')
+      if (source === 'photos') {
+        await page.locator('button.detail-state').click()
+        await page.getByRole('button', { name: '待洗', exact: true }).click()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.locator('.detail-state')).toHaveText('待洗')
+        await expect(page.getByRole('link', { name: '围绕这件搭配' })).toHaveCount(0)
+        const care = '/wardrobe/care?' + new URLSearchParams({ group: 'washing', q: name })
+        await page.goto(care)
+        await expect(page.locator('.care-item')).toHaveCount(1)
+        await page.getByRole('link', { name: '查看状态与资料' }).click()
+        await expect(page).toHaveURL('/wardrobe/' + garmentId)
+        await page.getByRole('button', { name: '洗好了，恢复可穿' }).click()
+        await expect(page.locator('.detail-state')).toHaveText('可穿')
+        await expect(page.getByRole('link', { name: '围绕这件搭配' })).toBeVisible()
+        await page.getByRole('link', { name: '返回洗衣清单' }).click()
+        await expect(page).toHaveURL(care)
+        await expect(page.locator('.care-item')).toHaveCount(0)
+        await page.goto('/wardrobe/' + garmentId)
+      }
+      await page.locator('button.detail-state').click()
+      await page.getByRole('button', { name: '暂不可用', exact: true }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByRole('status')).toHaveText('已设为暂不可用')
       await page.goto('/wardrobe')
       await page.getByLabel('搜索衣服').fill(name)
       await page.getByRole('button', { name: /^筛选/ }).click()
@@ -72,6 +130,7 @@ for (const source of ['photos', 'excel'] as const) {
         true,
       )
       await page.locator('.garment-card').click()
+      await page.getByRole('button', { name: '编辑单品信息' }).click()
       await page.getByRole('button', { name: '删除这件单品' }).click()
       await page.getByRole('button', { name: '确认删除单品' }).click()
       await expect(page).toHaveURL(

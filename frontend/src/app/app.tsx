@@ -1,15 +1,9 @@
 import { installSheetHistory } from '../components/ui/sheet-history'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  NavLink,
-  Outlet,
-  createBrowserRouter,
-  Link,
-  useLocation,
-  ScrollRestoration,
-} from 'react-router'
-import { ArrowUpRight, Heart, Settings2, Shirt, Sparkles } from 'lucide-react'
+import { Outlet, createBrowserRouter, Link, useLocation, ScrollRestoration } from 'react-router'
+import { ArrowUpRight, CalendarDays, Settings2, Shirt, Sparkles } from 'lucide-react'
+import hanger from './hanger.svg'
 import './wardrobe.css'
 import './imports.css'
 import './mobile-polish.css'
@@ -21,12 +15,15 @@ const epochKey = 'wardrobe.data_epoch'
 const navigation = [
   { to: '/', label: '今日穿搭', icon: Sparkles },
   { to: '/wardrobe', label: '我的衣橱', icon: Shirt },
-  { to: '/collections', label: '穿搭记录', icon: Heart },
+  { to: '/collections', label: '穿搭记录', icon: CalendarDays },
   { to: '/settings', label: '设置', icon: Settings2 },
 ]
 
 function Shell() {
   const pathname = useLocation().pathname
+  const section = pathname.startsWith('/imports')
+    ? '/wardrobe'
+    : pathname.split('/').slice(0, 2).join('/')
   const queryClient = useQueryClient()
   const capability = useQuery({
     queryKey: ['capabilities'],
@@ -70,46 +67,33 @@ function Shell() {
       </a>
       <aside className="sidebar">
         <Link to="/" className="brand">
-          <span className="brand-mark">
-            <Shirt size={22} />
-          </span>
+          <img width="46" height="46" alt="" src={hanger} />
           <span>
             衣序<small>WARDROBE</small>
           </span>
         </Link>
-        <span className="nav-caption">我的日常</span>
         <nav aria-label="主导航">
-          {navigation.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                isActive ||
-                (to === '/wardrobe' && pathname.startsWith('/imports')) ||
-                (to === '/' && pathname.startsWith('/outfits/'))
-                  ? 'active'
-                  : undefined
-              }
-            >
-              <Icon size={20} aria-hidden="true" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {navigation.map(({ to, label, icon: Icon }) => {
+            const active = section === to || (to === '/' && section === '/outfits')
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={active ? 'active' : undefined}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon size={21} strokeWidth={active ? 2 : 1.7} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            )
+          })}
         </nav>
-        <div className="sidebar-note">
-          <span className="status-dot" />
-          你的衣橱，你的风格<small>慢慢收集，认真穿着。</small>
-        </div>
+        <span className="connection">
+          <i className={capability.isSuccess ? 'online' : ''} />
+          {capability.isSuccess ? '服务已连接' : capability.isError ? '服务连接失败' : '正在连接'}
+        </span>
       </aside>
       <div className="content-shell">
-        <header className="topbar">
-          <span>让每一件衣服，都有自己的位置。</span>
-          <span className="connection">
-            <i className={capability.isSuccess ? 'online' : ''} />
-            {capability.isSuccess ? '服务已连接' : capability.isError ? '服务连接失败' : '正在连接'}
-          </span>
-        </header>
         {capability.data?.maintenance && (
           <p role="status" className="notice">
             数据维护中，暂时不能修改或生成；已有任务会等待安全结束。
@@ -118,9 +102,6 @@ function Shell() {
         <main key={epoch} id="main-content" tabIndex={-1}>
           <Outlet />
         </main>
-        <footer>
-          衣序 · 个人衣橱助手 <span>从整理开始，慢慢找到自己的风格。</span>
-        </footer>
       </div>
     </div>
   )

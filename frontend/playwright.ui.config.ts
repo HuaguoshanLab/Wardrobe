@@ -5,7 +5,10 @@ export default defineConfig({
   ...config,
   testMatch: [
     'ui.spec.ts',
+    'daily-flow.spec.ts',
+    'detail-flow.spec.ts',
     'wardrobe-ui.spec.ts',
+    'wardrobe-tools.spec.ts',
     'lifecycle-ui.spec.ts',
     'inventory-ui.spec.ts',
     'organization-ui.spec.ts',

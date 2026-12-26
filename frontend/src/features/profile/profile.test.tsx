@@ -230,6 +230,38 @@ it('explicitly discards a recovered save and loads the latest server preferences
   expect(localStorage.getItem('wardrobe.save./profile/preferences')).toBeNull()
 })
 
+it('缺少自动天气时先补齐天气，保留备注，0℃ 也只在明确生成时提交一次', async () => {
+  const user = userEvent.setup()
+  const generated: Requirements[] = []
+  mount(
+    <ConditionsPanel
+      storageKey="manual-weather-needed"
+      onGenerate={(requirements) => generated.push(requirements)}
+      manualWeatherRequired
+    />,
+  )
+  await user.type(screen.getByLabelText('本次补充要求'), '骑车')
+  await user.click(screen.getByRole('button', { name: '核对条件' }))
+  await screen.findByText('条件已核对，未生成搭配')
+  expect(requests[0].weather_override).toBeNull()
+  const generate = screen.getByRole('button', { name: '生成搭配' })
+  await user.click(generate)
+  const temperature = await screen.findByLabelText('手动温度（℃）')
+  await waitFor(() => expect(temperature).toHaveFocus())
+  await user.type(temperature, '0')
+  await user.click(generate)
+  const condition = screen.getByLabelText('天气现象')
+  expect(condition).toHaveFocus()
+  await user.type(condition, '阴')
+  expect(generated).toEqual([])
+  await user.click(generate)
+  await waitFor(() => expect(generated).toHaveLength(1))
+  expect(generated[0]).toMatchObject({
+    notes: '骑车',
+    weather_override: { temperature_c: 0, condition: '阴' },
+  })
+})
+
 it('invalid manual weather reopens collapsed fields without submitting', async () => {
   const user = userEvent.setup()
   mount(<ConditionsPanel storageKey="invalid-manual-weather" />)

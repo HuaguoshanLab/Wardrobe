@@ -1,17 +1,19 @@
 :root {
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  color: #273b32;
-  background: #f7f7f2;
+  color: #253831;
+  background: #faf9f6;
   font-synthesis: none;
-  --primary: #294f40;
+  --title-font: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
+  --shadow: 0 3px 14px rgb(49 56 38 / 4%);
+  --primary: #204c3b;
   --primary-hover: #193c2e;
-  --background: #f7f7f2;
-  --foreground: #273b32;
+  --background: #faf9f6;
+  --foreground: #253831;
   --surface: #ffffff;
-  --muted: #626d65;
-  --border: #dee3da;
-  --soft: #edf2e9;
+  --muted: #5f6a63;
+  --border: #dfe4dd;
+  --soft: #eaf1eb;
   --danger: #a3312c;
 }
 * {
@@ -86,50 +88,43 @@ p {
   transform: none;
 }
 .app-shell {
+  --rail: 224px;
+  --page-top: 40px;
+  --page-bottom: 36px;
+  --nav-height: 0px;
   display: flex;
   min-height: 100dvh;
 }
 .sidebar {
-  width: 220px;
-  padding: 36px 18px 28px;
-  background: #edf0e8;
+  width: var(--rail);
+  padding: 38px 20px 24px;
+  background: var(--surface);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   position: fixed;
   height: 100dvh;
+  overflow-y: auto;
   z-index: 20;
 }
 .brand {
   display: flex;
   gap: 12px;
   align-items: center;
-  font-size: 27px;
-  font-weight: 650;
-  letter-spacing: 3px;
+  font: 700 27px/1.2 var(--title-font);
+  letter-spacing: 4px;
   padding-left: 12px;
+  color: var(--primary);
+  margin-bottom: 52px;
 }
 .brand small {
   display: block;
-  font-size: 10px;
+  font:
+    500 10px/1.4 system-ui,
+    sans-serif;
   letter-spacing: 2px;
   color: var(--muted);
-  margin-top: 2px;
-}
-.brand-mark {
-  display: grid;
-  place-items: center;
-  background: var(--primary);
-  color: white;
-  border-radius: 14px;
-  height: 46px;
-  width: 46px;
-}
-.nav-caption {
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 2px;
-  margin: 52px 16px 16px;
+  margin-top: 4px;
 }
 .sidebar nav {
   display: grid;
@@ -137,12 +132,12 @@ p {
 }
 .sidebar nav a {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: center;
-  padding: 14px 16px;
-  border-radius: 12px;
-  color: #536258;
-  font-size: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 15px;
   min-height: 50px;
   transition:
     background 160ms,
@@ -153,19 +148,12 @@ p {
   color: white;
   font-weight: 600;
 }
-.sidebar-note {
-  margin: auto 14px 0;
+.connection {
+  margin: auto 12px 0;
+  padding: 20px 4px 0;
   font-size: 12px;
   color: var(--muted);
-  border-top: 1px solid #d4dccf;
-  padding-top: 22px;
 }
-.sidebar-note small {
-  display: block;
-  margin-top: 8px;
-  font-size: 12px;
-}
-.status-dot,
 .connection i {
   display: inline-block;
   width: 7px;
@@ -174,46 +162,31 @@ p {
   background: #9b7961;
   margin-right: 8px;
 }
-.status-dot,
 .connection i.online {
   background: #447352;
 }
 .content-shell {
-  margin-left: 220px;
+  margin-left: var(--rail);
   flex: 1;
   min-width: 0;
-}
-.topbar {
-  border-bottom: 1px solid var(--border);
-  padding: 20px 40px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.connection {
-  white-space: nowrap;
 }
 main {
   max-width: 1440px;
   margin: auto;
-  padding: 36px 40px 48px;
+  padding: var(--page-top) clamp(32px, 4vw, 72px) var(--page-bottom);
 }
 main:focus {
   outline: none;
 }
-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 20px 40px 28px;
-  color: var(--muted);
-  font-size: 12px;
-  border-top: 1px solid var(--border);
+:is(.today-heading, .library-heading, .settings-page) h1 {
+  font-family: var(--title-font);
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  margin: 0;
 }
 @media (hover: hover) {
   .sidebar nav a:not(.active):hover {
-    background: #dfe7d9;
+    background: var(--soft);
     color: var(--primary);
   }
   a.text-link:hover {

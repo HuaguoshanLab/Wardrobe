@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useToolNavigation } from '../use-tool-navigation'
 import { Button } from '../../../components/ui/button'
 import { PageHeader } from '../../../components/ui/page-header'
 import { getTags, getTaxonomy } from '../api'
@@ -16,7 +17,7 @@ import './operation.css'
 
 const groups = { washing: '待洗清单', available: '可穿单品', all: '全部单品' }
 export function CarePage() {
-  const [params, setParams] = useSearchParams()
+  const { params, setParams, wardrobeReturn } = useToolNavigation()
   const group =
     params.get('group') === 'available'
       ? 'available'
@@ -79,8 +80,7 @@ export function CarePage() {
   }
   return (
     <div className="subpage care-page">
-      <PageHeader title="洗衣与批量管理" backTo="/wardrobe" backLabel="返回衣橱" />
-      <p className="muted">选衣服、核对改动，再一起处理。每次最多 20 件。</p>
+      <PageHeader title="洗衣清单" backTo={wardrobeReturn} backLabel="返回衣橱" />
       <CareResults
         operation={operation}
         returnTo={returnTo}
@@ -123,7 +123,29 @@ export function CarePage() {
           </Button>
         ))}
       </div>
-      <section className="panel care-editor" ref={editor} aria-label="设置批量操作">
+      <div className="care-filters">
+        <input
+          type="search"
+          aria-label="搜索单品"
+          maxLength={100}
+          value={q}
+          onChange={(e) => filter('q', e.target.value)}
+          placeholder="搜索衣服名称"
+        />
+        <select
+          aria-label="品类"
+          value={category}
+          onChange={(e) => filter('category', e.target.value)}
+        >
+          <option value="">全部品类</option>
+          {Object.entries(taxonomy.data?.fields.category ?? {}).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <section className="care-editor" ref={editor} aria-label="设置批量操作">
         <CareControls
           draft={draft}
           tags={tags.data ?? []}
@@ -144,47 +166,29 @@ export function CarePage() {
           <p className="care-help">请填写新位置；需要清空时请选择“清空收纳位置”。</p>
         )}
       </section>
-      <h2 className="care-section-title">选择需要处理的衣服</h2>
-      <div className="care-filters">
-        <label>
-          搜索单品
-          <input
-            type="search"
-            maxLength={100}
-            value={q}
-            onChange={(e) => filter('q', e.target.value)}
-            placeholder="按名称查找"
-          />
-        </label>
-        <label>
-          品类
-          <select value={category} onChange={(e) => filter('category', e.target.value)}>
-            <option value="">全部品类</option>
-            {Object.entries(taxonomy.data?.fields.category ?? {}).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       <div className="care-selection-bar">
         <Button
           variant="outline"
           aria-pressed={onlySelected}
+          disabled={!draft.selected.length && !onlySelected}
           onClick={() => setOnlySelected(!onlySelected)}
         >
           只看已选（{draft.selected.length}）
         </Button>
-        <Button
-          variant="outline"
-          disabled={operation.busy || !draft.selected.length}
-          onClick={() => update({ ...draft, selected: [] })}
-        >
-          清空选择
-        </Button>
+        {draft.selected.length ? (
+          <Button
+            variant="outline"
+            disabled={operation.busy}
+            onClick={() => {
+              if (update({ ...draft, selected: [] })) setOnlySelected(false)
+            }}
+          >
+            清空选择
+          </Button>
+        ) : (
+          <span>最多选 20 件</span>
+        )}
       </div>
-      <p className="care-help">筛选和翻页保留选择；草稿已保存在此浏览器。</p>
       {!onlySelected && outside > 0 && (
         <p className="care-selection-note">
           另有 {outside} 件已选单品不在当前载入的列表中，可点“只看已选”核对。
@@ -220,6 +224,7 @@ export function CarePage() {
       {(onlySelected || !list.isError) && (
         <CarePicker
           items={shown}
+          fields={taxonomy.data?.fields}
           selected={draft.selected}
           onToggle={toggle}
           busy={operation.busy}

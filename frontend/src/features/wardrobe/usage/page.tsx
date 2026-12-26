@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useToolNavigation } from '../use-tool-navigation'
 import { Button } from '../../../components/ui/button'
 import { PageHeader } from '../../../components/ui/page-header'
 import { getTaxonomy } from '../api'
@@ -11,7 +12,7 @@ import './usage.css'
 
 const ranges = { '30': '近 30 天', '90': '近 90 天', all: '全部记录' }
 export function UsagePage() {
-  const [params, setParams] = useSearchParams()
+  const { params, setParams, wardrobeReturn } = useToolNavigation()
   const heading = useRef<HTMLHeadingElement>(null)
   const range = ['30', '90', 'all'].includes(params.get('range') ?? '')
     ? params.get('range')!
@@ -41,7 +42,7 @@ export function UsagePage() {
   const pageNumber = data ? Math.floor(offset / data.limit) + 1 : null
   return (
     <div className="subpage usage-page">
-      <PageHeader title="衣橱利用情况" backTo="/wardrobe" backLabel="返回衣橱" />
+      <PageHeader title="穿着统计" backTo={wardrobeReturn} backLabel="返回衣橱" />
       <div className="usage-ranges" role="group" aria-label="统计时间范围">
         {Object.entries(ranges).map(([value, label]) => (
           <Button

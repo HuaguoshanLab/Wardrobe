@@ -1,7 +1,7 @@
 .wardrobe-page {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 160px);
+  height: calc(100dvh - var(--page-top) - var(--page-bottom) - var(--nav-height));
   min-height: 340px;
 }
 .wardrobe-controls {
@@ -14,6 +14,7 @@
 }
 .wardrobe-search {
   display: flex;
+  margin-bottom: 0;
   align-items: center;
   gap: 8px;
   flex: 1;
@@ -51,25 +52,33 @@
 }
 .season-tabs {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   overflow-x: auto;
-  padding: 12px 4px;
+  padding: 8px 0 0;
   scrollbar-width: none;
 }
 .season-tabs button {
   flex-shrink: 0;
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 1px solid transparent;
-  border-radius: 12px;
+  min-height: 48px;
+  min-width: 56px;
+  padding: 8px 12px;
+  position: relative;
+  font-size: 15px;
+  outline-offset: -3px;
   color: var(--muted);
   background: transparent;
 }
 .season-tabs button[aria-pressed='true'] {
-  background: var(--soft);
-  border-color: #9aaa92;
   color: var(--primary);
   font-weight: 600;
+}
+.season-tabs button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 20% 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--primary);
 }
 .wardrobe-browser {
   display: grid;
@@ -85,13 +94,16 @@
   gap: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 8px 16px 0;
+  padding: 12px 10px 16px 0;
+  border-right: 1px solid var(--border);
   scrollbar-width: none;
 }
 .category-rail button {
   position: relative;
   flex-shrink: 0;
-  min-height: 52px;
+  min-height: 46px;
+  outline-offset: -3px;
+  font-size: 14px;
   border: 0;
   border-radius: 10px;
   padding: 12px 8px;
@@ -101,15 +113,15 @@
 }
 .category-rail button[aria-pressed='true'] {
   color: var(--primary);
-  background: #e6eddf;
+  background: var(--soft);
   font-weight: 600;
 }
 .category-rail button[aria-pressed='true']::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 18px;
-  bottom: 18px;
+  top: 14px;
+  bottom: 14px;
   width: 3px;
   background: var(--primary);
   border-radius: 3px;
@@ -123,12 +135,15 @@
   scroll-padding-block: 8px 24px;
 }
 .wardrobe-results .wardrobe-summary {
-  min-height: 58px;
+  min-height: 44px;
   gap: 8px;
 }
 .wardrobe-results .wardrobe-summary .button {
   font-size: 12px;
-  padding: 8px;
+  min-height: 44px;
+  padding: 6px;
+  background: transparent;
+  border-color: transparent;
 }
 .wardrobe-results .garment-grid {
   gap: 14px;
@@ -155,59 +170,51 @@
 }
 @media (max-width: 760px) {
   .wardrobe-page {
-    height: calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height: 250px;
   }
   .wardrobe-page h1 {
-    font-size: 24px;
+    font-size: 28px;
   }
   .wardrobe-browser {
     grid-template-columns: 68px minmax(0, 1fr);
   }
   .category-rail {
-    padding-right: 4px;
+    padding-right: 6px;
     gap: 2px;
   }
   .category-rail button {
     font-size: 13px;
     min-height: 48px;
-    padding: 12px 4px;
+    padding: 10px 2px;
   }
   .wardrobe-results {
     padding: 0 0 20px 10px;
   }
   .wardrobe-results .garment-grid {
-    gap: 8px;
+    gap: 10px;
   }
   .wardrobe-results .garment-card {
-    border-radius: 10px;
+    border-radius: 14px;
   }
   .wardrobe-results .garment-card > div {
-    padding: 8px;
+    padding: 9px;
   }
   .wardrobe-results .garment-card h3 {
     font-size: 13px;
     line-height: 1.5;
     margin-bottom: 6px;
   }
-  .wardrobe-results .garment-card img {
-    aspect-ratio: 3 / 4;
-  }
-  .wardrobe-results .garment-card .availability {
-    padding: 2px 4px;
-  }
-  .wardrobe-results .garment-card > div > span {
-    font-size: 12px;
-  }
   .wardrobe-results .wardrobe-summary {
     font-size: 12px;
   }
   .season-tabs {
     gap: 4px;
-    padding-block: 8px;
+    padding-block: 4px 0;
   }
   .season-tabs button {
-    padding: 8px 14px;
+    flex: 1 0 auto;
+    min-width: 44px;
+    padding: 8px 4px;
     font-size: 14px;
   }
   .wardrobe-results .planned {
@@ -230,14 +237,14 @@
 .season-tabs::-webkit-scrollbar {
   display: none;
 }
-@media (max-height: 600px) {
+@media (max-height: 510px) {
   .wardrobe-page {
     height: auto;
     min-height: 0;
   }
   .wardrobe-browser {
     flex: none;
-    height: 360px;
+    height: max(360px, 65dvh);
   }
 }
 
@@ -268,5 +275,37 @@
     position: absolute;
     top: -6px;
     right: -3px;
+  }
+}
+
+.wardrobe-results .garment-image-fallback {
+  aspect-ratio: 1;
+}
+.wardrobe-page .wardrobe-search:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.wardrobe-page .wardrobe-search input {
+  outline: none;
+}
+.wardrobe-results .garment-card:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .season-tabs button:hover,
+  .category-rail button:hover {
+    color: var(--primary-hover);
+    background: var(--soft);
+  }
+}
+@media (max-width: 360px) {
+  .wardrobe-page .library-heading h1 {
+    font-size: 24px;
+  }
+  .wardrobe-browser {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .wardrobe-results .garment-card > div {
+    padding: 7px;
   }
 }

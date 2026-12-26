@@ -12,6 +12,11 @@ let replacement: { state: unknown; url: string } | null = null
 const cleanupWaiters = new Set<() => void>()
 // Closing a sheet schedules an asynchronous browser POP. A subsequent PUSH must wait.
 export function waitForSheetCleanup(): Promise<void> {
+  // Reloading an open sheet can leave its same-URL entry without a mounted owner.
+  if (!cleanupPops && !stack.length && history.state?.[marker] && history.length > 1) {
+    cleanupPops++
+    history.back()
+  }
   if (!cleanupPops) return Promise.resolve()
   return new Promise((resolve) => cleanupWaiters.add(resolve))
 }

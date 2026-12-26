@@ -130,7 +130,7 @@ textarea::placeholder {
   gap: 8px;
   min-height: 46px;
   padding: 11px 18px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid transparent;
   cursor: pointer;
   font-size: 14px;
@@ -146,7 +146,7 @@ textarea::placeholder {
   color: white;
 }
 .button-outline {
-  border-color: #91a18e;
+  border-color: #a0b1a6;
   background: white;
   color: var(--primary);
 }

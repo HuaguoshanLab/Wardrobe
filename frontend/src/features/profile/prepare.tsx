@@ -1,17 +1,15 @@
 import { PageHeader } from '../../components/ui/page-header'
-import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams, useLocation } from 'react-router'
 import { AnchorNotice, useAnchor } from './anchor'
 import { useOutfits, OutfitStatus } from '../outfits'
+import { useWearablePreview } from '../wardrobe'
+import { useLocalDay } from './use-local-day'
 import { citySchema, getLocation } from './api'
 import { ConditionsPanel } from './conditions'
 import { WeatherSummary } from './weather-summary'
 import { WeatherPanel } from './weather'
 import './profile.css'
-
-const localDate = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
 
 export function ConditionsPage() {
   const { sessionId } = useParams()
@@ -28,13 +26,17 @@ export function ConditionsPage() {
     /^\/wardrobe\/usage(?:\?|$)/.test(navigation.state.usageReturn)
       ? (navigation.state.usageReturn as string)
       : null
+  const garmentId = navigation.state?.garmentReturnId
+  const garmentReturn =
+    typeof garmentId === 'string' && /^[a-f0-9-]{36}$/i.test(garmentId)
+      ? `/wardrobe/${garmentId}`
+      : null
   const location = useQuery({ queryKey: ['location'], queryFn: getLocation })
   const city = location.data?.city ?? null
-  const [date, setDate] = useState(localDate)
-  useEffect(() => {
-    const timer = window.setInterval(() => setDate(localDate()), 30000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const date = useLocalDay()
+  const noAutomaticCity = location.isSuccess && !city?.id
+  // The server can resolve an empty wardrobe without a weather reading.
+  const wearable = useWearablePreview(noAutomaticCity && !anchor.id)
   const key = `wardrobe.conditions.${date}.${city ? JSON.stringify(city) : 'none'}`
   const snapshot = outfits.session?.revisions.find(
     (revision) => revision.id === outfits.session?.selected_revision_id,
@@ -48,10 +50,11 @@ export function ConditionsPage() {
     <div className="conditions-page subpage">
       <PageHeader
         title="搭配条件"
-        backTo={usageReturn ?? (sessionId ? `/outfits/${sessionId}` : '/')}
-        backLabel={usageReturn ? '返回利用情况' : '返回穿搭'}
+        backInHistory={!!garmentReturn}
+        backState={garmentReturn ? navigation.state?.garmentState : undefined}
+        backTo={garmentReturn ?? usageReturn ?? (sessionId ? `/outfits/${sessionId}` : '/')}
+        backLabel={garmentReturn ? '返回单品详情' : usageReturn ? '返回穿着统计' : '返回穿搭'}
       />
-      <p className="muted">{date} · 按今天的安排，准备新的搭配。</p>
       <AnchorNotice
         anchor={anchor}
         busy={outfits.busy}
@@ -83,6 +86,9 @@ export function ConditionsPage() {
               }}
               busy={outfits.busy}
               generateBlocked={anchor.blocked}
+              manualWeatherRequired={
+                noAutomaticCity && (!!anchor.id || wearable.data?.length !== 0)
+              }
               submitted={
                 outfits.session
                   ? {

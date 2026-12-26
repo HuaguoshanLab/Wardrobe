@@ -23,14 +23,16 @@ export function useManual(parent: string, initialDate: string) {
     try {
       const stored = localStorage.getItem(`${namespace}.draft`)
       if (stored) {
+        const restored = draftSchema.parse(JSON.parse(stored))
         initial.current = true
-        return draftSchema.parse(JSON.parse(stored))
+        return restored
       }
     } catch {
       /* Invalid local draft cannot become a request. */
     }
     return { ...emptyDraft(), ...(initialDate ? { mode: 'wear', date: initialDate } : {}) }
   })
+  const originalDraft = useRef(draft)
   const [pending, setPending] = useState<z.infer<typeof pendingSchema> | null>(() => {
     try {
       return pendingSchema.parse(JSON.parse(localStorage.getItem(`${namespace}.pending`) || 'null'))
@@ -72,7 +74,9 @@ export function useManual(parent: string, initialDate: string) {
     }
   }, [parent, ready])
   useEffect(() => {
-    if (ready && !result) localStorage.setItem(`${namespace}.draft`, JSON.stringify(draft))
+    // Simply visiting the editor should not preselect a date on the next visit.
+    if (ready && !result && draft !== originalDraft.current)
+      localStorage.setItem(`${namespace}.draft`, JSON.stringify(draft))
   }, [draft, namespace, ready, result])
   const mutation = useMutation({
     mutationFn: (op: z.infer<typeof pendingSchema>) =>

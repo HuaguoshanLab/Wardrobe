@@ -1,56 +1,28 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link, Navigate, useSearchParams } from 'react-router'
-import { Image, Luggage, Plus } from 'lucide-react'
+import { Link, Navigate } from 'react-router'
+import { Album, CalendarDays, Heart, Image, Luggage, Plus } from 'lucide-react'
 import { HeaderTools } from '../../components/ui/header-tools'
 import { Button } from '../../components/ui/button'
-import { getAllFavorites, getHistory, getMonthWears, recordDay, today, isPastDay } from './api'
+import { getAllFavorites, getHistory, today } from './api'
 import { useRecordActions } from './actions'
 import { RecordCard } from './record-card'
-import { RecordCalendar } from './calendar'
+import { RecordFilters, useWearMonth } from './record-filters'
+import { dateLabel, useRecordLocation } from './record-location'
+import { recordGroups } from './record-list'
 import './records.css'
 
 export function CollectionsPage() {
-  const [params, setParams] = useSearchParams(
-    sessionStorage.getItem('wardrobe.records.location') ?? 'view=history',
-  )
-  const view = ['history', 'favorites', 'calendar'].includes(params.get('view') ?? '')
-    ? params.get('view')!
-    : 'history'
-  const rawMonth = params.get('month') ?? ''
-  const month =
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) &&
-    rawMonth >= '1900-01' &&
-    rawMonth <= today().slice(0, 7)
-      ? rawMonth
-      : today().slice(0, 7)
-  const rawDate = params.get('date') ?? ''
-  const date =
-    rawDate.startsWith(`${month}-`) && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= today()
-      ? rawDate
-      : month === today().slice(0, 7)
-        ? today()
-        : `${month}-01`
-  const recordOn = isPastDay(params.get('record_on') ?? '') ? params.get('record_on')! : undefined
-  const update = (changes: Record<string, string>) =>
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous)
-        for (const [key, value] of Object.entries(changes)) next.set(key, value)
-        return next
-      },
-      { replace: true },
-    )
-  useEffect(() => {
-    sessionStorage.setItem('wardrobe.records.location', params.toString())
-  }, [params])
-  const actions = useRecordActions()
+  const filters = useRecordLocation()
+  const { date, onlyFavorites, recordOn, returnTo, scrollKey } = filters
+  const showHistory = !date && !onlyFavorites
+  const actions = useRecordActions(filters.afterWear)
   const history = useInfiniteQuery({
     queryKey: ['history'],
     queryFn: ({ pageParam }) => getHistory(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
-    enabled: view === 'history',
+    enabled: showHistory,
     staleTime: 30_000,
     gcTime: 30 * 60_000,
   })
@@ -59,16 +31,23 @@ export function CollectionsPage() {
     queryFn: getAllFavorites,
     staleTime: 30_000,
   })
-  const wears = useQuery({
-    queryKey: ['wears', month],
-    queryFn: () => getMonthWears(month),
-    enabled: view === 'calendar',
-    staleTime: 30_000,
-  })
-  const active = view === 'history' ? history : view === 'favorites' ? favorites : wears
+  const wears = useWearMonth(date?.slice(0, 7) ?? '')
+  const active = date ? wears : onlyFavorites ? favorites : history
+  const loading = active.isPending || (onlyFavorites && favorites.isPending)
+  const failed = active.isError || (onlyFavorites && favorites.isError)
+  const groups = useMemo(
+    () =>
+      recordGroups({
+        date,
+        onlyFavorites,
+        history: history.data?.pages.flatMap((page) => page.items) ?? [],
+        favorites: favorites.data ?? [],
+        wears: wears.data ?? [],
+      }),
+    [date, onlyFavorites, history.data, favorites.data, wears.data],
+  )
   const region = useRef<HTMLDivElement>(null)
   const position = useRef(0)
-  const scrollKey = `wardrobe.records.scroll:${params}`
   useLayoutEffect(() => {
     position.current = Number(sessionStorage.getItem(scrollKey) ?? 0)
     if (region.current) region.current.scrollTop = position.current
@@ -77,42 +56,9 @@ export function CollectionsPage() {
     }
   }, [scrollKey])
   useLayoutEffect(() => {
-    if (!active.isPending && region.current) region.current.scrollTop = position.current
-  }, [active.isPending, scrollKey])
-  const rows =
-    view === 'history'
-      ? history.data?.pages.flatMap((page) =>
-          page.items.map((entry) => ({
-            key: entry.revision.id,
-            revision: entry.revision,
-            history: entry,
-            wear: undefined,
-            favorite: favorites.data?.find((f) => f.revision_id === entry.revision.id),
-            day: recordDay(entry.revision.created_at),
-          })),
-        )
-      : view === 'favorites'
-        ? favorites.data?.map((favorite) => ({
-            key: favorite.id,
-            revision: favorite.revision,
-            favorite,
-            history: undefined,
-            wear: undefined,
-            day: '',
-          }))
-        : wears.data
-            ?.filter((wear) => wear.worn_on === date)
-            .map((wear) => ({
-              key: wear.id,
-              revision: wear.revision,
-              wear,
-              favorite: favorites.data?.find((f) => f.revision_id === wear.revision_id),
-              history: undefined,
-              day: '',
-            }))
-  const groups = new Map<string, Array<NonNullable<typeof rows>[number]>>()
-  for (const row of rows ?? []) groups.set(row.day, [...(groups.get(row.day) ?? []), row])
-  const returnTo = `/collections?${params}`
+    if (!loading && region.current) region.current.scrollTop = position.current
+  }, [loading, scrollKey])
+  const EmptyIcon = onlyFavorites ? Heart : date ? CalendarDays : Album
   return (
     <section className="records-page">
       <header className="library-heading">
@@ -120,7 +66,7 @@ export function CollectionsPage() {
         <div className="library-actions">
           <Link
             className="button button-primary"
-            to={`/collections/manual${view === 'calendar' ? `?date=${date}` : ''}`}
+            to={`/collections/manual?date=${date ?? recordOn ?? today()}`}
             state={{ manualReturn: returnTo }}
           >
             <Plus size={18} aria-hidden="true" />
@@ -138,36 +84,7 @@ export function CollectionsPage() {
           </HeaderTools>
         </div>
       </header>
-      <div className="records-tabs" role="group" aria-label="记录类型">
-        {[
-          ['history', '历史'],
-          ['favorites', '收藏'],
-          ['calendar', '日历'],
-        ].map(([key, label]) => (
-          <button key={key} aria-pressed={view === key} onClick={() => update({ view: key })}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {recordOn && view !== 'calendar' && (
-        <p className="record-backfill">
-          补记 {recordOn}：选择搭配后点击「记录穿着」。
-          <button
-            onClick={() =>
-              setParams(
-                (previous) => {
-                  const next = new URLSearchParams(previous)
-                  next.delete('record_on')
-                  return next
-                },
-                { replace: true },
-              )
-            }
-          >
-            结束补记
-          </button>
-        </p>
-      )}
+      <RecordFilters filters={filters} favorites={favorites} />
       {actions.feedback}
       <div
         className="records-body"
@@ -179,30 +96,15 @@ export function CollectionsPage() {
           position.current = event.currentTarget.scrollTop
         }}
       >
-        {view === 'calendar' && (
-          <RecordCalendar
-            month={month}
-            date={date}
-            items={wears.data ?? []}
-            loading={wears.isPending || wears.isError}
-            onMonth={(value) =>
-              update({
-                month: value,
-                date: value === today().slice(0, 7) ? today() : `${value}-01`,
-              })
-            }
-            onDate={(value) => update({ month: value.slice(0, 7), date: value })}
-          />
-        )}
-        {view === 'calendar' && (
+        {date && (
           <div className="record-day-heading">
-            <h2>{date === today() ? '今天' : date}的穿着</h2>
-            <Link to={`/collections?view=history&record_on=${date}`} className="text-link">
+            <h2>{date === today() ? '今天' : '当天'}的穿着</h2>
+            <Link replace to={filters.backfillTo} className="text-link">
               从历史补记
             </Link>
           </div>
         )}
-        {active.isPending && (
+        {loading && !failed && (
           <div className="record-skeleton" role="status">
             正在读取穿搭记录…
           </div>
@@ -215,7 +117,7 @@ export function CollectionsPage() {
             </Button>
           </p>
         )}
-        {favorites.error && view !== 'favorites' && (
+        {favorites.error && (date || !onlyFavorites) && (
           <p role="alert" className="error">
             收藏状态读取失败。
             <Button variant="outline" onClick={() => void favorites.refetch()}>
@@ -223,37 +125,59 @@ export function CollectionsPage() {
             </Button>
           </p>
         )}
-        {!active.isPending && !active.error && rows?.length === 0 && (
+        {!loading && !failed && groups.size === 0 && (
           <div className="record-empty">
+            <EmptyIcon size={32} strokeWidth={1.5} aria-hidden="true" />
             <h2>
-              {view === 'history'
-                ? '第一套搭配，从今天开始'
-                : view === 'favorites'
-                  ? '把喜欢的搭配留在这里'
-                  : '这一天还没有穿着记录'}
+              {onlyFavorites
+                ? date
+                  ? '当天没有已收藏的穿搭'
+                  : '还没有收藏的搭配'
+                : date
+                  ? '这天还没有穿着记录'
+                  : '第一套搭配，从今天开始'}
             </h2>
             <p>
-              {view === 'history'
-                ? '生成、调整和手动保存的搭配，都会留在这里。'
-                : view === 'favorites'
-                  ? '在搭配上点击收藏，下次就能快速找到。'
-                  : '只记录实际穿过的搭配，也可以补记以前的日期。'}
+              {onlyFavorites
+                ? date
+                  ? '试试关闭「只看收藏」。'
+                  : '点搭配上的爱心，方便下次找到它。'
+                : date
+                  ? '点「记穿着」挑选衣服，也可以从历史搭配中补记。'
+                  : '生成或手动保存的搭配会出现在这里。'}
             </p>
-            <Link
-              className="button button-outline"
-              to={view === 'history' ? '/' : '/collections?view=history'}
-            >
-              {view === 'history' ? '去搭配' : '浏览历史搭配'}
-            </Link>
+            {onlyFavorites ? (
+              <Button variant="outline" onClick={filters.toggleFavorites}>
+                {date ? '查看当天全部穿着' : '查看全部搭配'}
+              </Button>
+            ) : date ? (
+              <Button variant="outline" onClick={() => filters.setDate()}>
+                查看全部搭配
+              </Button>
+            ) : (
+              <Link className="button button-outline" to="/">
+                去搭配
+              </Link>
+            )}
           </div>
         )}
         {[...groups].map(([day, entries]) => (
           <section className="record-date-group" key={day}>
-            {day && <h2>{day === today() ? '今天' : day}</h2>}
+            {!date && (
+              <h2>
+                <time dateTime={day}>{day === today() ? '今天' : dateLabel(day)}</time>
+                <span>
+                  {new Intl.DateTimeFormat('zh-CN', {
+                    weekday: 'short',
+                    timeZone: 'Asia/Shanghai',
+                  }).format(new Date(day))}
+                </span>
+              </h2>
+            )}
             <div className="record-grid">
-              {entries.map(({ key, ...row }) => (
+              {entries.map((row) => (
                 <RecordCard
-                  key={key}
+                  key={row.wear?.id ?? row.revision.id}
                   {...row}
                   returnTo={returnTo}
                   onAction={actions.open}
@@ -265,7 +189,7 @@ export function CollectionsPage() {
             </div>
           </section>
         ))}
-        {view === 'history' && history.hasNextPage && (
+        {showHistory && history.hasNextPage && (
           <div className="record-load">
             <Button
               variant="outline"

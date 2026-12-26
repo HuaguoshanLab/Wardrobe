@@ -1034,7 +1034,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_GarmentView_"
+                  "$ref": "#/components/schemas/Envelope_GarmentDetailView_"
                 }
               }
             }
@@ -1212,6 +1212,110 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/garments/{garment_id}/edit": {
+      "post": {
+        "tags": [
+          "wardrobe"
+        ],
+        "summary": "Edit Details",
+        "operationId": "edit_details_api_v1_garments__garment_id__edit_post",
+        "parameters": [
+          {
+            "name": "garment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Garment Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GarmentEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_GarmentDetailView_"
+                }
+              }
+            }
           },
           "404": {
             "content": {
@@ -12315,6 +12419,25 @@
         ],
         "title": "Envelope[FeedbackView]"
       },
+      "Envelope_GarmentDetailView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GarmentDetailView"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "request_id"
+        ],
+        "title": "Envelope[GarmentDetailView]"
+      },
       "Envelope_GarmentList_": {
         "properties": {
           "data": {
@@ -13823,6 +13946,290 @@
           "updated_at"
         ],
         "title": "FeedbackView"
+      },
+      "GarmentDetailView": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "color_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Color Codes"
+          },
+          "seasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Seasons"
+          },
+          "occasion_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Occasion Codes"
+          },
+          "style_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Style Codes"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "thickness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness"
+          },
+          "warmth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmth"
+          },
+          "custom_tag_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Custom Tag Ids"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "default": "available"
+          },
+          "display_variant": {
+            "type": "string",
+            "enum": [
+              "original",
+              "cutout"
+            ],
+            "title": "Display Variant",
+            "default": "original"
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/LifecycleProfile"
+          },
+          "ownership": {
+            "type": "string",
+            "enum": [
+              "owned",
+              "retired"
+            ],
+            "title": "Ownership"
+          },
+          "subtype_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "image_asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Image Asset Id"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "has_cutout": {
+            "type": "boolean",
+            "title": "Has Cutout"
+          },
+          "manual_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualDecisionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lifecycle",
+          "ownership",
+          "subtype_id",
+          "id",
+          "image_asset_id",
+          "is_demo",
+          "version",
+          "created_at",
+          "image_url",
+          "has_cutout",
+          "manual_decision"
+        ],
+        "title": "GarmentDetailView"
+      },
+      "GarmentEdit": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "changes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Changes"
+          },
+          "details": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Details"
+          },
+          "subtype_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype Name"
+          },
+          "wear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WearEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualDecisionEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "occurred_on"
+        ],
+        "title": "GarmentEdit"
       },
       "GarmentList": {
         "properties": {
@@ -15343,6 +15750,71 @@
           "version"
         ],
         "title": "LocationView"
+      },
+      "ManualDecisionEdit": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "keep",
+              "pending",
+              "undecided"
+            ],
+            "title": "State"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "state"
+        ],
+        "title": "ManualDecisionEdit"
+      },
+      "ManualDecisionView": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "observe",
+              "pending",
+              "keep",
+              "repair",
+              "done",
+              "undecided"
+            ],
+            "title": "State"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "note"
+        ],
+        "title": "ManualDecisionView"
       },
       "ManualItem": {
         "properties": {
@@ -18821,6 +19293,43 @@
           "revision_id"
         ],
         "title": "WearCreate"
+      },
+      "WearEdit": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "washing",
+              "unavailable",
+              "other",
+              "repair"
+            ],
+            "title": "State"
+          },
+          "after_repair": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "good",
+                  "worn",
+                  "damaged"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Repair"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "WearEdit"
       },
       "WearList": {
         "properties": {

@@ -23,29 +23,30 @@ export function ManualSelection({
 }) {
   return (
     <section className="manual-composition" aria-labelledby="manual-selection-title">
-      <div className="manual-section-heading">
+      <div className="manual-section-heading" data-empty={!items.length}>
         <div>
           <h2 id="manual-selection-title">这套搭配</h2>
           <p className="muted">
-            {items.length ? `已选 ${items.length} 件 · 最多 20 件` : '从衣橱选出你的组合'}
+            {items.length ? `已选 ${items.length} 件 · 最多 20 件` : '草稿自动保留'}
           </p>
         </div>
-        <Button ref={buttonRef} variant="outline" disabled={busy || !ready} onClick={onOpen}>
-          <Plus size={18} aria-hidden="true" />
-          选择衣服
+        <Button
+          ref={buttonRef}
+          variant="outline"
+          aria-label="选择衣服"
+          className={!items.length ? 'manual-empty' : undefined}
+          disabled={busy || !ready}
+          onClick={onOpen}
+        >
+          {items.length ? (
+            <Plus size={18} aria-hidden="true" />
+          ) : (
+            <Shirt size={34} strokeWidth={1.5} aria-hidden="true" />
+          )}
+          <span>选择衣服</span>
+          {!items.length && <small>从衣橱挑一件或多件</small>}
         </Button>
       </div>
-      {!items.length && ready && (
-        <div className="manual-empty">
-          <Shirt size={44} strokeWidth={1.3} aria-hidden="true" />
-          <h3>今天想怎样搭？</h3>
-          <p>
-            衣服、鞋和配饰都可以选。
-            <br />
-            也可以只记录一件。
-          </p>
-        </div>
-      )}
       <div className="manual-selected">
         {items.map((item, index) => (
           <article key={item.id} className="manual-selected-item" data-issue={!!item.issue}>

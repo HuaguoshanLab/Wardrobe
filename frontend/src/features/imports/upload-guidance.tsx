@@ -13,12 +13,15 @@ export function UploadGuidance({
     <div className="import-guidance">
       {kind === 'photos' ? (
         <>
-          <p className="import-photo-tip">每张只放一件衣服，平铺或挂拍都可以；鞋可一双合拍。</p>
           <details className="import-help">
             <summary>照片格式与大小限制</summary>
-            <p>JPEG、PNG、WebP、HEIC / HEIF；每次最多 20 张，单张 20 MB，总计 200 MB。</p>
+            <p>每张拍一件衣服，平铺或挂拍都可以。鞋子可一双合拍。</p>
+            <p>
+              支持 JPEG、PNG、WebP、HEIC / HEIF。每次最多 20 张，单张不超过 20 MB，合计不超过 200
+              MB。
+            </p>
           </details>
-          <p className="notice">
+          <p className="recognition-hint" role={capability.isError ? 'alert' : undefined}>
             {capability.isPending
               ? '正在读取识别配置，请稍候。'
               : capability.isError
@@ -26,11 +29,12 @@ export function UploadGuidance({
                 : capability.data?.recognition === 'fake'
                   ? 'Fake 识别只模拟填入“上装”，请核对品类。'
                   : capability.data?.recognition === 'configured'
-                    ? '上传后将标准缩略图发送给千问预填属性，请核对后确认；未知属性可留空。'
+                    ? '上传后将标准缩略图发送给千问预填属性，请核对后确认。'
                     : '真实识别未配置，可上传照片并手工填写品类。'}
-            {capability.data?.cutout === 'disabled'
-              ? '图片在本地转换，去背景未启用。'
-              : '图片转换与去背景在本地处理。'}
+            {capability.data &&
+              (capability.data.cutout === 'disabled'
+                ? '图片在本地转换，去背景未启用。'
+                : '图片转换与去背景在本地处理。')}
           </p>
           {capability.isError && (
             <Button
@@ -45,8 +49,7 @@ export function UploadGuidance({
       ) : (
         <>
           <h2>先准备表格</h2>
-          <p>下载模板 → 每行一件衣服 → 上传检查</p>
-          <p>只需图片和品类，其余选填。已有标签不会被 AI 覆盖。</p>
+          <p>每行一件，图片和品类必填。已有标签会保留。</p>
           <a className="button button-outline" href="/api/v1/imports/template" download>
             下载 Excel 模板（含可替换示例）
           </a>

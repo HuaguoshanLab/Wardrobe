@@ -69,12 +69,6 @@
   }
 }
 
-.today-setup {
-  display: grid;
-  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.65fr);
-  gap: 24px;
-  align-items: start;
-}
 .today-setup .profile-panel {
   margin: 0;
 }
@@ -156,38 +150,16 @@
   min-height: 0;
   flex-shrink: 0;
 }
-.condition-options {
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 20px;
-}
-.condition-options > summary {
-  font-size: 13px;
-  font-weight: 500;
-  padding-block: 12px;
-}
-.condition-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 .conditions-panel .form-hint {
   font-size: 12px;
   margin-bottom: 0;
 }
 @media (max-width: 1100px) {
-  .today-setup {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
   .weather-readings {
     max-width: 600px;
   }
 }
 @media (max-width: 760px) {
-  .condition-actions .button {
-    flex: 1 1 auto;
-  }
   .weather-temperature {
     overflow-wrap: normal;
   }
@@ -205,21 +177,4 @@
 .weather-panel .weather-credit {
   margin-bottom: 0;
   font-size: 12px;
-}
-
-.conditions-page .today-setup {
-  grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.85fr);
-}
-.prepare-weather .weather-panel {
-  border: 0;
-  padding: 0;
-  background: transparent;
-}
-.prepare-weather > summary {
-  font-size: 15px;
-}
-@media (max-width: 1100px) {
-  .conditions-page .today-setup {
-    grid-template-columns: 1fr;
-  }
 }

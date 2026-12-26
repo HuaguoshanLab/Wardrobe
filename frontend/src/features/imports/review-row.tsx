@@ -24,7 +24,7 @@ export function ReviewRow({
   fields: Record<string, Record<string, string>>
   selected: boolean
   busy: boolean
-  onSelect: (checked: boolean) => void
+  onSelect?: (checked: boolean) => void
   onPreview: () => void
   onEdit: () => void
   onConfirm: () => void
@@ -35,16 +35,20 @@ export function ReviewRow({
   return (
     <tr data-selected={selected || undefined}>
       <td>
-        <label>
-          <input
-            type="checkbox"
-            aria-label={`选择第 ${row.row_number} 行`}
-            checked={selected}
-            disabled={row.row_status !== 'ready' || busy}
-            onChange={(event) => onSelect(event.target.checked)}
-          />
-          第 {row.row_number} 行
-        </label>
+        {onSelect ? (
+          <label>
+            <input
+              type="checkbox"
+              aria-label={`选择第 ${row.row_number} 行`}
+              checked={selected}
+              disabled={row.row_status !== 'ready' || busy}
+              onChange={(event) => onSelect(event.target.checked)}
+            />
+            第 {row.row_number} 行
+          </label>
+        ) : (
+          <small>第 {row.row_number} 行</small>
+        )}
       </td>
       <td>
         {row.image_url ? (

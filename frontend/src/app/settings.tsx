@@ -60,7 +60,6 @@ export function Settings() {
     <section className="settings-page">
       <div className="page-heading">
         <h1>我的设置</h1>
-        <p className="muted">照顾你的偏好，也保管好你的衣橱。</p>
       </div>
       {['个人偏好', '数据与服务'].map((group, index) => (
         <section key={group} className="settings-group">

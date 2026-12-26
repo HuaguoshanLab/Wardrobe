@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Image, FileSpreadsheet, X } from 'lucide-react'
 
+export function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  return bytes < 1024 ** 2
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+
 export const fileIdentity = (file: File) => `${file.name}:${file.size}:${file.lastModified}`
 export function FilePreview({
   file,
@@ -34,7 +41,7 @@ export function FilePreview({
       </div>
       <div className="import-file-caption">
         <strong title={file.name}>{file.name}</strong>
-        <small>{(file.size / 1024 / 1024).toFixed(1)} MB</small>
+        <small>{fileSize(file.size)}</small>
       </div>
       <button
         type="button"

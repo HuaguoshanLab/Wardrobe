@@ -2,14 +2,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 64px;
+  min-height: 44px;
   gap: 16px;
   font-size: 13px;
   color: var(--muted);
 }
 .garment-skeleton {
-  aspect-ratio: 0.72;
-  background: #e8ece3;
+  aspect-ratio: 0.76;
+  background: #efeee9;
   border-radius: 16px;
 }
 input[type='checkbox'] {
@@ -24,8 +24,11 @@ input[type='checkbox'] {
   gap: 20px;
 }
 .garment-card {
-  background: #fff;
-  border: 1px solid #e1e4d9;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
   border-radius: 16px;
   overflow: hidden;
   text-decoration: none;
@@ -42,22 +45,53 @@ input[type='checkbox'] {
 }
 .garment-card img {
   width: 100%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1;
   object-fit: contain;
-  background: #f0f1e9;
+  background: #f1f0eb;
 }
 .garment-card > div {
-  padding: 18px;
+  padding: 14px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 .garment-card h3 {
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 600;
   overflow-wrap: anywhere;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
-.garment-card p,
-.garment-card span {
-  font-size: 13px;
-  color: #667363;
+.garment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: auto;
+  overflow-wrap: anywhere;
+}
+.garment-meta .availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  margin: 0;
+  line-height: 1.5;
+}
+.garment-meta .availability::before {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: #528261;
+}
+.garment-meta .unavailable {
+  color: #884324;
+}
+.garment-meta .unavailable::before {
+  background: #b16440;
 }
 .garment-detail {
   display: grid;
@@ -143,23 +177,6 @@ input[type='checkbox'] {
     gap: 16px;
     flex-wrap: wrap;
   }
-}
-.garment-card .availability {
-  display: inline-flex;
-  margin: 0 0 8px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  background: var(--soft);
-  color: var(--primary);
-}
-.garment-card .unavailable {
-  background: #f7e8df;
-  color: #884324;
-}
-.garment-card > div > span {
-  display: block;
-  font-size: 12px;
 }
 .tag-list button {
   min-height: 44px;

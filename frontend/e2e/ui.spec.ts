@@ -212,23 +212,33 @@ test('stage sheets restore focus and swipes browse without writes', async ({ pag
   const options = page.getByRole('group', { name: '浏览搭配方案' }).getByRole('button')
   await options.first().click()
   const board = page.locator('.lookbook-board')
-  const swipe = async (x: number, y: number) =>
+  const swipe = async (x: number, y: number, startX = 260) =>
     board.evaluate(
       (element, end) => {
-        const start = new Touch({ identifier: 1, target: element, clientX: 260, clientY: 300 })
-        element.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }))
-        const finish = new Touch({ identifier: 1, target: element, clientX: end.x, clientY: end.y })
-        element.dispatchEvent(
-          new TouchEvent('touchend', { bubbles: true, changedTouches: [finish] }),
-        )
+        // Mobile WebKit exposes Touch but only allows creating it via document.
+        const doc = document as Document & {
+          createTouch?: (view: Window, target: Element, ...coords: number[]) => Touch
+          createTouchList: (touch: Touch) => TouchList
+        }
+        function dispatch(type: 'touchstart' | 'touchend', x: number, y: number) {
+          const points = doc.createTouch
+            ? doc.createTouchList(doc.createTouch(window, element, 1, x, y, x, y))
+            : [new Touch({ identifier: 1, target: element, clientX: x, clientY: y })]
+          const key = type === 'touchstart' ? 'touches' : 'changedTouches'
+          element.dispatchEvent(new TouchEvent(type, { bubbles: true, [key]: points }))
+        }
+        dispatch('touchstart', end.startX, 300)
+        dispatch('touchend', end.x, end.y)
       },
-      { x, y },
+      { x, y, startX },
     )
   await swipe(250, 450)
   await expect(options.first()).toHaveAttribute('aria-pressed', 'true')
   if ((await options.count()) > 1) {
     await swipe(80, 310)
     await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
+    await swipe(260, 310, 80)
+    await expect(options.first()).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
   expect(writes).toEqual([])

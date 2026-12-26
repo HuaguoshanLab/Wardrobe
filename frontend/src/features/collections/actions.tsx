@@ -5,11 +5,12 @@ import { waitForSheetCleanup } from '../../components/ui/sheet-history'
 import { Button } from '../../components/ui/button'
 import { OperationNotice } from '../../components/ui/operation-notice'
 import { useOperation } from '../../lib/use-operation'
+import { wearSchema } from './api'
 import { refreshAction } from './recovery'
 import { sessionSchema } from '../outfits'
 import { RecordActionForm, actionTitle, type RecordAction } from './action-form'
 
-export function useRecordActions() {
+export function useRecordActions(afterWear?: (day: string) => string | undefined) {
   const [action, setAction] = useState<RecordAction | null>(null)
   const [dirty, setDirty] = useState(false)
   const [discard, setDiscard] = useState(false)
@@ -19,10 +20,17 @@ export function useRecordActions() {
   const focus = useRef<HTMLElement | null>(null)
   const form = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
-  const op = useOperation('collections', (value, path) => {
+  const op = useOperation('collections', (value, path, method) => {
     setAction(null)
     setDirty(false)
     setDiscard(false)
+    if (afterWear && method !== 'DELETE' && path.startsWith('/wear-records')) {
+      const wear = wearSchema.safeParse(value)
+      if (wear.success) {
+        const target = afterWear(wear.data.worn_on)
+        if (target) setDestination(target)
+      }
+    }
     if (path === '/outfit-sessions') setDestination(`/outfits/${sessionSchema.parse(value).id}`)
   })
   const blocker = useBlocker(!!action && (dirty || op.sending))
@@ -33,7 +41,7 @@ export function useRecordActions() {
     void waitForSheetCleanup().then(() => {
       if (cancelled) return
       setDestination('')
-      void navigate(destination)
+      void navigate(destination, { replace: destination.startsWith('/collections?') })
     })
     return () => {
       cancelled = true

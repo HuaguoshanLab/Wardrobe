@@ -8,6 +8,7 @@ import { Button } from '../../../components/ui/button'
 import { OperationNotice } from '../../../components/ui/operation-notice'
 import { useOperation } from '../../../lib/use-operation'
 import { entityId } from '../../../lib/id'
+import { useWardrobeReturn } from '../use-tool-navigation'
 import { getTaxonomy } from '../api'
 import { seasons, type Season } from '../inventory/api'
 import { getSessions, sessionSchema } from './api'
@@ -16,6 +17,7 @@ import './seasonal.css'
 
 export function SeasonalList() {
   const navigate = useNavigate()
+  const wardrobeReturn = useWardrobeReturn()
   const [creating, setCreating] = useState(false)
   const form = useForm<{ season: Season; scope: 'season' | 'all'; category: string }>({
     defaultValues: { season: 'spring', scope: 'season', category: '' },
@@ -37,7 +39,7 @@ export function SeasonalList() {
       .sort((a, b) => b.created_at.localeCompare(a.created_at)) ?? []
   return (
     <div className="seasonal-page">
-      <PageHeader title="换季整理" backTo="/wardrobe" backLabel="返回衣橱" />
+      <PageHeader title="换季整理" backTo={wardrobeReturn} backLabel="返回衣橱" />
       <section className="seasonal-intro">
         <Leaf size={28} aria-hidden="true" />
         <div>

@@ -107,7 +107,7 @@ test('history snapshots survive garment deletion and history hiding; favorites a
     await page.getByRole('button', { name: '从历史移除', exact: true }).click()
     await page.getByRole('button', { name: '确认从历史移除' }).click()
     await expect(card).toHaveCount(0)
-    await page.getByRole('button', { name: '收藏', exact: true }).click()
+    await page.getByRole('button', { name: '只看收藏', exact: true }).click()
     await expect(
       page.getByRole('heading', { name: `P5 收藏 ${testInfo.project.name}` }),
     ).toBeVisible()

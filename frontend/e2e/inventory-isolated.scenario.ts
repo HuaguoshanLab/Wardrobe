@@ -128,13 +128,12 @@ test('W2: edit, estimate, copy, subtype impact and live garment counts', async (
     page.getByRole('button', { name: `待核对 ${before.pending}`, exact: true }),
   ).toBeVisible()
   await page.getByRole('link', { name: new RegExp(name) }).click()
-  await page.getByRole('link', { name: '生命周期 · 获得、收纳与整理', exact: true }).click()
-  await page.getByRole('button', { name: /^状况与合身：/ }).click()
+  await page.getByRole('button', { name: '编辑单品信息' }).click()
+  await page.getByText('状况与收纳', { exact: true }).click()
   await page.getByLabel('衣物状况', { exact: true }).selectOption('good')
   await page.getByLabel('合身情况', { exact: true }).selectOption('fits')
-  await page.getByRole('button', { name: '保存记录', exact: true }).click()
+  await page.getByRole('button', { name: '保存修改', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('link', { name: '返回单品', exact: true }).click()
   await page.getByRole('link', { name: '返回盘点', exact: true }).click()
   const spring = (await (await request.get('/api/v1/inventory/spring')).json()).data
   expect(spring.counts[0].confirmed).toBe(1)

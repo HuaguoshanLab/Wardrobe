@@ -1,10 +1,25 @@
-.anchor-notice {
-  margin-block: 16px;
+.panel.anchor-notice {
+  margin-block: 12px;
+  padding: 6px 16px 14px;
   scroll-margin-block: 90px 110px;
 }
+.anchor-notice header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.anchor-notice .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+}
 .anchor-notice h2 {
-  font-size: 17px;
-  margin: 0 0 16px;
+  font-size: 16px;
+  margin: 0;
 }
 .anchor-item {
   display: flex;
@@ -13,7 +28,7 @@
 }
 .anchor-image {
   width: 64px;
-  height: 80px;
+  height: 64px;
   object-fit: contain;
   background: var(--soft);
   border-radius: 8px;
@@ -32,19 +47,10 @@
 }
 .anchor-help {
   font-size: 14px;
-  color: var(--muted);
-  margin: 14px 0;
-}
-.anchor-help[role='alert'] {
+  margin: 12px 0 0;
   color: var(--primary);
   border-left: 3px solid var(--primary);
   padding-left: 12px;
-}
-.anchor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
 }
 .anchor-footnote {
   color: var(--muted);

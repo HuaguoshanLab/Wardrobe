@@ -1,12 +1,12 @@
 import { Link } from 'react-router'
-import { Heart, MoreHorizontal } from 'lucide-react'
+import { Heart, MoreHorizontal, Shirt } from 'lucide-react'
 import { Sheet } from '../../components/ui/sheet'
 import { Button } from '../../components/ui/button'
 import { useState } from 'react'
 import type { Revision } from '../outfits'
 import type { Favorite, History, Wear } from './api'
 import type { RecordAction } from './action-form'
-import { RecordPreview } from './preview'
+import { RecordPreview, RecordSource } from './preview'
 
 export function RecordCard({
   revision,
@@ -43,31 +43,28 @@ export function RecordCard({
     onAction(action)
   }
   return (
-    <article className="record-card">
+    <article className="record-card" data-worn={!!wear || undefined}>
       <Link
         className="record-card-link"
         to={`/collections/${revision.id}`}
         state={{ recordReturnTo: returnTo }}
         aria-label={`查看搭配：${title}`}
       >
-        <RecordPreview revision={revision} />
-        <h3>{title}</h3>
-        <p className="muted">
-          {wear
-            ? `${wear.worn_on} · 实际穿着`
-            : new Intl.DateTimeFormat('zh-CN', {
+        <RecordPreview revision={revision} showSource={false} />
+        <div className="record-summary">
+          <h3>{title}</h3>
+          <RecordSource revision={revision} />
+          {!wear && (
+            <time dateTime={revision.created_at}>
+              {new Intl.DateTimeFormat('zh-CN', {
                 timeZone: 'Asia/Shanghai',
                 hour: '2-digit',
                 minute: '2-digit',
               }).format(new Date(revision.created_at))}
-          {favorite && ' · 已收藏'}
-        </p>
+            </time>
+          )}
+        </div>
       </Link>
-      {wear && (
-        <Link className="button button-outline" to={`/collections/wear/${wear.id}/feedback`}>
-          穿后反馈
-        </Link>
-      )}
       {wear?.notes && <p className="record-notes">{wear.notes}</p>}
       <div className="record-card-actions">
         <button
@@ -88,8 +85,14 @@ export function RecordCard({
           disabled={busy}
           onClick={() => onAction({ kind: 'wear', revision, wear, date: recordOn })}
         >
-          {wear ? '编辑记录' : '记录穿着'}
+          {!wear && <Shirt size={16} aria-hidden="true" />}
+          {wear ? '编辑记录' : recordOn ? '补记这套' : '记录穿着'}
         </button>
+        {wear && (
+          <Link to={`/collections/wear/${wear.id}/feedback`} state={{ recordReturnTo: returnTo }}>
+            穿后反馈
+          </Link>
+        )}
         <Sheet
           title="搭配操作"
           open={more}

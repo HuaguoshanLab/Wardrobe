@@ -54,6 +54,22 @@ def apply_in(
     digest, old = receipt(db, operation, key, payload.model_dump(mode="json"))
     if old:
         return GarmentView.model_validate(old.response)
+    result = apply_action(
+        db, garment_id, payload, sync_decisions=sync_decisions, impact_checked=impact_checked
+    )
+    save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
+    return result
+
+
+def apply_action(
+    db: Session,
+    garment_id: UUID,
+    payload: LifecycleInput,
+    *,
+    sync_decisions: bool = True,
+    impact_checked: bool = False,
+) -> GarmentView:
+    """Apply one event within the caller's transaction and idempotency boundary."""
     if payload.action == "retire" and not impact_checked:
         from app.services.organization_process import lock_inventory
 
@@ -180,9 +196,7 @@ def apply_in(
         from app.services.organization_decisions import sync_lifecycle
 
         sync_lifecycle(db, garment, action)
-    result = garment_view(garment)
-    save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
-    return result
+    return garment_view(garment)
 
 
 def history(garment_id: UUID, cursor: int | None, limit: int) -> LifecycleHistory:
@@ -213,27 +227,30 @@ def history(garment_id: UUID, cursor: int | None, limit: int) -> LifecycleHistor
 
 
 def create_subtype(payload: SubtypeInput, key: str) -> SubtypeView:
-    from sqlalchemy.dialects.postgresql import insert
-
     with session_factory().begin() as db:
         digest, old = receipt(db, "subtype", key, payload.model_dump(mode="json"))
         if old:
             return SubtypeView.model_validate(old.response)
-        name = payload.name.strip()
-        if payload.category not in TAXONOMY["category"] or not name:
-            raise AppError("INVALID_SUBTYPE", "请选择品类并填写子类名称", 422)
-        db.execute(
-            insert(GarmentSubtype)
-            .values(category=payload.category, name=name)
-            .on_conflict_do_nothing()
-        )
-        row = db.scalar(
-            select(GarmentSubtype).where(
-                GarmentSubtype.category == payload.category, GarmentSubtype.name == name
-            )
-        )
-        result = SubtypeView.model_validate(row)
-        if not result.active:
-            raise AppError("INACTIVE_SUBTYPE", "同名子类已停用，请在子类管理中重新启用")
+        result = get_or_create_subtype(db, payload)
         save_receipt(db, "subtype", key, digest, result.model_dump(mode="json"))
         return result
+
+
+def get_or_create_subtype(db: Session, payload: SubtypeInput) -> SubtypeView:
+    from sqlalchemy.dialects.postgresql import insert
+
+    name = payload.name.strip()
+    if payload.category not in TAXONOMY["category"] or not name:
+        raise AppError("INVALID_SUBTYPE", "请选择品类并填写子类名称", 422)
+    db.execute(
+        insert(GarmentSubtype).values(category=payload.category, name=name).on_conflict_do_nothing()
+    )
+    row = db.scalar(
+        select(GarmentSubtype).where(
+            GarmentSubtype.category == payload.category, GarmentSubtype.name == name
+        )
+    )
+    result = SubtypeView.model_validate(row)
+    if not result.active:
+        raise AppError("INACTIVE_SUBTYPE", "同名子类已停用，请在子类管理中重新启用")
+    return result

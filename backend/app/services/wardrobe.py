@@ -80,16 +80,21 @@ def patch_garment(garment_id: UUID, version: int, changes: dict[str, object]) ->
         return patch_garment_in(db, garment_id, version, changes)
 
 
+def edited_attributes(db: Session, garment: Garment, changes: dict[str, object]) -> Attributes:
+    attrs = Attributes.model_validate({**garment.attributes, **changes})
+    errors = validate_attributes(db, attrs, require_asset(garment.image_asset))
+    if errors:
+        raise AppError("VALIDATION_ERROR", "；".join(errors), 422)
+    return attrs
+
+
 def patch_garment_in(
     db: Session, garment_id: UUID, version: int, changes: dict[str, object]
 ) -> GarmentView:
     garment = find_garment(db, garment_id, lock=True)
     if garment.version != version:
         raise AppError("VERSION_CONFLICT", "衣服已更新，请重新读取后编辑")
-    attrs = Attributes.model_validate({**garment.attributes, **changes})
-    errors = validate_attributes(db, attrs, require_asset(garment.image_asset))
-    if errors:
-        raise AppError("VALIDATION_ERROR", "；".join(errors), 422)
+    attrs = edited_attributes(db, garment, changes)
     check_subtype(db, garment.subtype_id, attrs.category, retained=True)
     before = state(garment)
     if "availability" in changes:

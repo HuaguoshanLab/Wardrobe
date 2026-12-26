@@ -14,12 +14,27 @@ export function RecordImage({ src, name }: { src: string | null; name: string })
     </span>
   )
 }
-export function RecordPreview({ revision }: { revision: Revision }) {
+export function RecordSource({ revision }: { revision: Revision }) {
+  const label =
+    revision.source === 'manual'
+      ? '手动搭配'
+      : revision.provider_mode === 'fake'
+        ? '模拟搭配'
+        : null
+  return label && <span className="record-simulation">{label}</span>
+}
+export function RecordPreview({
+  revision,
+  showSource = true,
+}: {
+  revision: Revision
+  showSource?: boolean
+}) {
   const items = revision.items.filter((item) => item.source === 'wardrobe')
   const suggestions = revision.items.filter((item) => item.source === 'suggestion')
   return (
     <div className="record-preview-stage">
-      <div className="record-composition" data-count={Math.min(items.length, 4)}>
+      <div className="record-composition" data-count={items.length}>
         {items.map((item) => (
           <div key={item.item_id}>
             <RecordImage src={item.image_url} name={String(item.attributes.name || '单品')} />
@@ -30,8 +45,7 @@ export function RecordPreview({ revision }: { revision: Revision }) {
       {!!suggestions.length && (
         <span className="record-suggestion-label">含 {suggestions.length} 项未拥有建议</span>
       )}
-      {revision.source === 'manual' && <span className="record-simulation">手动搭配</span>}
-      {revision.provider_mode === 'fake' && <span className="record-simulation">模拟搭配</span>}
+      {showSource && <RecordSource revision={revision} />}
     </div>
   )
 }

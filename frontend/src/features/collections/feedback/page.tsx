@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { PageHeader } from '../../../components/ui/page-header'
 import { getFeedback, getWear } from './api'
 import { FeedbackEditor } from './editor'
@@ -15,9 +15,14 @@ export function FeedbackPage() {
     queryFn: () => getFeedback(recordId),
   })
   const [retry, setRetry] = useState(0)
-  const back = wear.data
-    ? `/collections?view=calendar&month=${wear.data.worn_on.slice(0, 7)}&date=${wear.data.worn_on}`
-    : '/collections?view=calendar'
+  const { state } = useLocation()
+  const source = state?.recordReturnTo
+  const back =
+    typeof source === 'string' && /^\/collections\?/.test(source)
+      ? source
+      : wear.data
+        ? `/collections?view=calendar&month=${wear.data.worn_on.slice(0, 7)}&date=${wear.data.worn_on}`
+        : '/collections?view=calendar'
   return (
     <div className="subpage feedback-page">
       <PageHeader title="穿后反馈" backTo={back} backLabel="返回穿着日历" />

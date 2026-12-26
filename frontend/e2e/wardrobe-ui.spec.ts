@@ -44,7 +44,8 @@ test.beforeEach(async ({ page }) => {
           },
         }),
       })
-    if (path.endsWith('/tags')) return route.fulfill({ json: envelope([]) })
+    if (path.endsWith('/tags') || path.endsWith('/garment-subtypes'))
+      return route.fulfill({ json: envelope([]) })
     if (path.endsWith('/garments')) {
       const second = url.searchParams.has('cursor')
       return route.fulfill({
@@ -59,12 +60,15 @@ test.beforeEach(async ({ page }) => {
       })
     }
     if (path.includes('/garments/')) {
-      if (route.request().method() === 'PATCH')
+      if (
+        route.request().method() === 'PATCH' ||
+        (route.request().method() === 'POST' && path.endsWith('/edit'))
+      )
         return route.fulfill({
           json: envelope({ ...base, ...route.request().postDataJSON().changes, version: 2 }),
         })
       if (route.request().method() === 'DELETE') return route.fulfill({ status: 204 })
-      return route.fulfill({ json: envelope(base) })
+      return route.fulfill({ json: envelope({ ...base, id: path.split('/').at(-1) }) })
     }
     return route.request().method() === 'GET' ? route.continue() : route.abort('blockedbyclient')
   })
@@ -77,10 +81,47 @@ test('load more and return retain cards and scroll; filters have independent res
   await expect(page.locator('.garment-card')).toHaveCount(20)
   await page.getByRole('button', { name: '加载更多' }).click()
   await expect(page.locator('.garment-card')).toHaveCount(24)
-  await page.locator('.garment-card').last().scrollIntoViewIfNeeded()
+  // Make the entire button visible before measuring the saved scroll position.
+  const chip = page.locator('.garment-card').last().locator('button.availability')
+  await chip.evaluate((button) => button.scrollIntoView({ block: 'center' }))
   const before = await page
     .getByRole('region', { name: '衣橱列表' })
     .evaluate((element) => element.scrollTop)
+  await chip.click()
+  await expect(page.getByRole('dialog', { name: '单品状态' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '可穿', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: '补记', exact: true }).click()
+  const option = (name: string) => page.getByRole('button', { name, exact: true })
+  await option('待洗').click()
+  const note = page.getByLabel('本次说明')
+  await note.fill('运动后送洗')
+  await option('可穿').click()
+  await expect(note).toBeVisible()
+  await expect(option('保存状态')).toBeDisabled()
+  await page.goBack()
+  await option('继续编辑').click()
+  await option('待洗').click()
+  await expect(note).toHaveValue('运动后送洗')
+  await page.goBack()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(page.getByRole('button', { name: '待洗', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '放弃修改' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(chip).toBeFocused()
+  await expect(chip).toHaveText('可穿')
+  await expect(page).toHaveURL(/category=tops&season=spring&availability=available$/)
+  await expect
+    .poll(() =>
+      page.getByRole('region', { name: '衣橱列表' }).evaluate((element) => element.scrollTop),
+    )
+    .toBe(before)
   await page.locator('.garment-card').last().click()
   await page.getByRole('link', { name: '返回衣橱' }).click()
   await expect(page.locator('.garment-card')).toHaveCount(24)
@@ -97,6 +138,134 @@ test('load more and return retain cards and scroll; filters have independent res
   await expect(page).toHaveURL(/category=tops$/)
 })
 
+test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新后只按原内容重试', async ({ page }) => {
+  const path = '**/api/v1/garments/' + id
+  let reads = 0
+  let saved = false
+  const attempted: { body: Record<string, unknown>; key?: string }[] = []
+  const latest = () => ({
+    ...base,
+    version: saved ? 3 : attempted.length ? 2 : 1,
+    availability: saved ? 'unavailable' : 'available',
+    lifecycle: { unavailable_reason: saved ? 'washing' : null },
+    manual_decision: saved
+      ? { state: 'keep', note: '平时常穿', version: 5 }
+      : { state: 'observe', note: '试穿', version: attempted.length ? 4 : 3 },
+  })
+  await page.route('**/api/v1/garments*', (r) =>
+    r.fulfill({ json: envelope({ items: [latest()], next_cursor: null }) }),
+  )
+  await page.route(path, (r) => {
+    reads++
+    return r.fulfill({ json: envelope(latest()) })
+  })
+  await page.route(path + '/edit', (r) => {
+    const req = r.request()
+    attempted.push({ body: req.postDataJSON(), key: req.headers()['idempotency-key'] })
+    if (attempted.length === 1)
+      return r.fulfill({
+        status: 409,
+        json: { error: { code: 'VERSION_CONFLICT', message: '单品已更新' } },
+      })
+    saved = true
+    if (attempted.length === 2) return r.abort('failed')
+    return r.fulfill({ json: envelope(latest()) })
+  })
+  await page.goto('/wardrobe?category=tops')
+  const chip = page.locator('button.availability')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true })
+  const note = page.getByLabel('决定原因')
+  await expect(chip).toHaveText('可穿')
+  expect(reads).toBe(0)
+  await chip.click()
+  const intent = page.getByText('整理意向', { exact: true })
+  await expect(page.locator('summary').filter({ hasText: '整理意向' })).toContainText('继续观察')
+  await expect(radio('继续观察')).toBeHidden()
+  await intent.click()
+  await expect(radio('继续观察')).toBeChecked()
+  await expect(note).toHaveValue('试穿')
+  expect(reads).toBe(1)
+  await radio('继续保留').check()
+  await note.fill('平时常穿')
+  await btn('待洗').click()
+  expect(attempted).toHaveLength(0)
+  await btn('保存状态').click()
+  await btn('保留修改并读取最新版本').click()
+  await expect(btn('待洗')).toHaveAttribute('aria-pressed', 'true')
+  await expect(note).toHaveValue('平时常穿')
+  await btn('保存状态').click()
+  await expect(btn('重发同一操作')).toBeVisible()
+  await page.reload()
+  await expect(chip).toHaveText('待洗')
+  await chip.click()
+  await expect(btn('重发同一操作')).toBeVisible()
+  expect(attempted).toHaveLength(2)
+  await btn('重发同一操作').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/wardrobe\?category=tops$/)
+  expect(attempted[0].body).toMatchObject({
+    expected_version: 1,
+    decision: { expected_version: 3 },
+  })
+  expect(attempted[1].body).toMatchObject({
+    expected_version: 2,
+    wear: { state: 'washing' },
+    decision: { expected_version: 4, state: 'keep', note: '平时常穿' },
+  })
+  expect(attempted[1].key).toBeTruthy()
+  expect(attempted[1].key).not.toBe(attempted[0].key)
+  expect(attempted[2]).toEqual(attempted[1])
+  expect(attempted).toHaveLength(3)
+})
+
+test('卡片读取失败可重试，编辑中途单品已退出时不再提交原状态', async ({ page }) => {
+  const path = '**/api/v1/garments/' + id
+  let offline = true
+  let writes = 0
+  await page.route(path, (r) => {
+    if (offline) return r.abort('failed')
+    return r.fulfill({
+      json: envelope(writes ? { ...base, ownership: 'retired', version: 2 } : base),
+    })
+  })
+  await page.route(path + '/lifecycle', (r) =>
+    r.fulfill({
+      json: envelope({
+        last_exit_event_id: id,
+        items: [],
+        next_cursor: null,
+        wear_days: 0,
+        first_worn_on: null,
+        last_worn_on: null,
+      }),
+    }),
+  )
+  await page.route(path + '/edit', (r) => {
+    writes++
+    return r.fulfill({
+      status: 409,
+      json: { error: { code: 'VERSION_CONFLICT', message: '单品已更新' } },
+    })
+  })
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/wardrobe')
+  const chip = page.locator('button.availability').first()
+  await chip.click()
+  await expect(page.getByRole('alert')).toContainText('单品状态读取失败')
+  expect(writes).toBe(0)
+  offline = false
+  await btn('重新读取单品').click()
+  await btn('待洗').click()
+  await btn('保留修改并读取最新版本').click()
+  await expect(btn('撤销退出')).toBeEnabled()
+  await expect(btn('保存状态')).toHaveCount(0)
+  await btn('关闭面板').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL('/wardrobe')
+  expect(writes).toBe(1)
+})
+
 test('detail preview, editor, discard and deletion sheets remain usable', async ({
   page,
 }, testInfo) => {
@@ -107,10 +276,11 @@ test('detail preview, editor, discard and deletion sheets remain usable', async 
   })
   await page.goto(`/wardrobe/${id}`)
   await expect(page.getByRole('heading', { name: '白衬衫', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '去背景', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '放大查看图片' }).click()
   await page.getByRole('button', { name: '去背景', exact: true }).click()
   await expect(page.getByRole('button', { name: '设为默认展示图' })).toBeVisible()
   expect(writes).toEqual([])
-  await page.getByRole('button', { name: '放大查看图片' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: '关闭面板', exact: true }).click()
   await page.screenshot({
@@ -119,13 +289,14 @@ test('detail preview, editor, discard and deletion sheets remain usable', async 
     animations: 'disabled',
   })
   await page.getByRole('button', { name: '编辑单品信息' }).click()
+  await page.getByText('颜色、场合与风格', { exact: true }).click()
   await page.getByRole('button', { name: '白色', exact: true }).click()
   await page.getByLabel('品类', { exact: true }).selectOption('')
   await page.getByRole('button', { name: '保存修改' }).click()
   await expect(page.getByRole('alert')).toContainText('请选择品类')
   await page.getByLabel('品类', { exact: true }).selectOption('tops')
-  await page.getByRole('link', { name: '返回衣橱' }).click()
-  await expect(page.getByRole('dialog')).toContainText('放弃未保存的修改')
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toBeVisible()
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(page.getByLabel('名称', { exact: true })).toBeFocused()
   await page.screenshot({
@@ -135,19 +306,22 @@ test('detail preview, editor, discard and deletion sheets remain usable', async 
   })
   await page.getByRole('button', { name: '保存修改' }).click()
   await expect(page.getByRole('status')).toHaveText('已保存')
-  expect(writes).toEqual(['PATCH'])
+  expect(writes).toEqual(['POST'])
+  await page.getByRole('button', { name: '编辑单品信息' }).click()
   await page.getByRole('button', { name: '删除这件单品' }).click()
-  await expect(page.getByRole('dialog')).toContainText('历史穿搭及其图片仍会保留')
+  await expect(page.getByRole('dialog', { name: '删除单品' })).toContainText(
+    '历史穿搭及其图片仍会保留',
+  )
   await page.screenshot({
     path: testInfo.outputPath('delete.png'),
     fullPage: true,
     animations: 'disabled',
   })
   await page.getByRole('button', { name: '保留单品' }).click()
-  expect(writes).toEqual(['PATCH'])
+  expect(writes).toEqual(['POST'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: '删除这件单品' }).click()
   await page.getByRole('button', { name: '确认删除单品' }).click()
   await expect(page).toHaveURL('/wardrobe')
-  expect(writes).toEqual(['PATCH', 'DELETE'])
+  expect(writes).toEqual(['POST', 'DELETE'])
 })

@@ -1,0 +1,183 @@
+.lookbook-empty {
+  display: flex;
+  align-items: center;
+  min-height: clamp(360px, 38vw, 500px);
+  border-radius: 24px;
+  background:
+    linear-gradient(90deg, #f9ebd7 2%, #faeedbe6 30%, transparent 61%),
+    url('./wardrobe-morning.jpg') right center / 80% auto no-repeat,
+    #f9ebd7;
+  overflow: hidden;
+}
+.start-copy {
+  padding: 40px clamp(28px, 4vw, 64px);
+  width: 56%;
+}
+.start-copy h2 {
+  font: 700 clamp(28px, 2.65vw, 38px)/1.4 var(--title-font);
+  letter-spacing: 0.04em;
+  color: var(--primary-hover);
+  margin: 0 0 12px;
+}
+.start-copy p {
+  font-size: 15px;
+  max-width: 21em;
+  line-height: 1.9;
+  color: #515a4b;
+}
+.start-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 28px;
+}
+.start-actions .button {
+  min-height: 50px;
+  border-radius: 14px;
+  font-size: 15px;
+  padding-inline: 24px;
+}
+.start-secondary,
+.start-pieces header a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.start-secondary:hover,
+.start-pieces header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.start-error {
+  margin-block: 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.start-pieces {
+  margin-top: 28px;
+}
+.start-pieces header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.start-pieces h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.start-pieces > div {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.start-pieces > div a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.start-pieces > div a > :first-child {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #f1efe9;
+  border-radius: 14px;
+}
+.start-pieces > div a > :last-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  overflow: hidden;
+}
+@media (hover: hover) {
+  .start-pieces > div a:hover > :first-child {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+@media (min-width: 1011px) {
+  .lookbook-empty:has(+ .start-pieces) {
+    min-height: clamp(328px, min(45dvh, 38vw), 490px);
+    background-position:
+      center,
+      right 20%;
+  }
+  .start-pieces > div a > :first-child {
+    max-height: clamp(144px, 40dvh - 140px, 244px);
+  }
+}
+@media (max-width: 1010px) {
+  .lookbook-empty {
+    margin: auto;
+    max-width: 640px;
+    background: #f9edda;
+    display: block;
+    min-height: 0;
+  }
+  .lookbook-empty::before {
+    content: '';
+    display: block;
+    width: 100%;
+    aspect-ratio: 1.54;
+    background:
+      linear-gradient(transparent 77%, #f9edda),
+      url('./wardrobe-morning.jpg') right 24% / 110% auto;
+  }
+  .start-copy {
+    width: 100%;
+    padding: 0 clamp(20px, 6vw, 40px) 28px;
+  }
+  .start-copy h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .start-copy p {
+    max-width: none;
+    font-size: 14px;
+  }
+  .start-actions {
+    margin-top: 18px;
+    gap: 8px 16px;
+  }
+  .start-actions .button {
+    min-height: 48px;
+    padding-inline: clamp(12px, 5vw, 24px);
+  }
+  .start-pieces {
+    max-width: 640px;
+    margin: 18px auto 0;
+  }
+  .start-pieces header {
+    margin-bottom: 6px;
+  }
+  .start-pieces > div {
+    gap: 10px;
+  }
+  .start-pieces > div a {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .lookbook-empty::before {
+    max-height: clamp(140px, 25dvh, 185px);
+  }
+  .start-copy {
+    padding-bottom: 20px;
+  }
+  .start-actions,
+  .start-pieces {
+    margin-top: 12px;
+  }
+}

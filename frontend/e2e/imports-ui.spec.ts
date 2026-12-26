@@ -4,6 +4,13 @@ const batchId = '00000000-0000-4000-8000-000000000091'
 const id1 = '00000000-0000-4000-8000-000000000092'
 const id2 = '00000000-0000-4000-8000-000000000093'
 const envelope = (data: unknown) => ({ data, request_id: batchId })
+const photoBatch = {
+  id: batchId,
+  source: 'photos',
+  parent_job_id: batchId,
+  job_status: 'succeeded',
+  job_error: null,
+}
 const attributes = {
   name: '白色衬衫',
   category: 'top',
@@ -61,16 +68,7 @@ test('photo previews append, remove and protect switching; upload stays explicit
     })
   })
   await page.route(`**/api/v1/imports/${batchId}`, (route) =>
-    route.fulfill({
-      json: envelope({
-        id: batchId,
-        source: 'photos',
-        parent_job_id: batchId,
-        job_status: 'succeeded',
-        job_error: null,
-        rows: [row(id1, 1)],
-      }),
-    }),
+    route.fulfill({ json: envelope({ ...photoBatch, rows: [row(id1, 1)] }) }),
   )
   await page.goto('/imports')
   const bytes = await readFile(new URL('./fixtures/shirt.png', import.meta.url))
@@ -103,16 +101,7 @@ test('failed confirmation restores exact objects after refresh and locks new sel
   let rows = [row(id1, 1), row(id2, 2)]
   const requests: { body: string | null; key: string | undefined }[] = []
   await page.route(`**/api/v1/imports/${batchId}`, (route) =>
-    route.fulfill({
-      json: envelope({
-        id: batchId,
-        source: 'photos',
-        parent_job_id: batchId,
-        job_status: 'succeeded',
-        job_error: null,
-        rows,
-      }),
-    }),
+    route.fulfill({ json: envelope({ ...photoBatch, rows }) }),
   )
   await page.route(`**/api/v1/imports/${batchId}/confirm`, (route) => {
     requests.push({
@@ -146,6 +135,169 @@ test('failed confirmation restores exact objects after refresh and locks new sel
   expect(requests[0]).toEqual(requests[1])
   expect(JSON.parse(requests[1].body!).rows).toEqual([{ row_id: id1, expected_version: 1 }])
   await expect(page.getByLabel('选择第 2 行')).toBeEnabled()
+})
+
+test('部分入库后只复核版本冲突的单品，展示最新内容，手动确认后使用新版本', async ({ page }) => {
+  let rows = [row(id1, 1), row(id2, 2)]
+  const requests: { body: unknown; key: string }[] = []
+  await page.route(`**/api/v1/imports/${batchId}`, (route) =>
+    route.fulfill({ json: envelope({ ...photoBatch, rows }) }),
+  )
+  await page.route(`**/api/v1/imports/${batchId}/confirm`, (route) => {
+    const request = route.request()
+    requests.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] })
+    const first = requests.length === 1
+    rows = [
+      { ...row(id1, 1), row_status: 'confirmed' },
+      {
+        ...row(id2, 2),
+        draft: { ...attributes, name: '蓝色外套' },
+        row_status: first ? 'ready' : 'confirmed',
+        version: 2,
+      },
+    ]
+    const confirmed = {
+      row_id: first ? id1 : id2,
+      status: 'confirmed',
+      garment_id: first ? id1 : id2,
+      errors: [],
+    }
+    const stale = { row_id: id2, status: 'version_conflict', garment_id: null, errors: [] }
+    return route.fulfill({ json: envelope({ rows: first ? [confirmed, stale] : [confirmed] }) })
+  })
+  await page.goto(`/imports/${batchId}`)
+  await page.getByRole('button', { name: '选择本页待确认' }).click()
+  await page.getByRole('button', { name: '确认选中（2）' }).click()
+  const confirm = page.getByRole('button', { name: '确认入库', exact: true })
+  await confirm.click()
+  const recheck = page.getByRole('button', { name: '重新核对 1 件' })
+  await expect(recheck).toBeInViewport()
+  await expect(page.getByText('本次确认：1 件已入库。')).toBeVisible()
+  const notice = page.locator('.import-confirm-result')
+  await expect(notice).toBeFocused()
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(
+    await page
+      .locator('.subpage-header')
+      .evaluate((header) => header.getBoundingClientRect().bottom),
+  )
+  await recheck.click()
+  const review = page.getByRole('dialog', { name: '确认将 1 件加入衣橱？' })
+  await expect(review).toContainText('蓝色外套')
+  await expect(review).not.toContainText('第 1 行')
+  expect(requests).toHaveLength(1)
+  await confirm.click()
+  await expect(page.getByRole('heading', { name: '本批已处理完毕' })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[0].body).toEqual({
+    rows: [
+      { row_id: id1, expected_version: 1 },
+      { row_id: id2, expected_version: 1 },
+    ],
+  })
+  expect(requests[1].body).toEqual({ rows: [{ row_id: id2, expected_version: 2 }] })
+  expect(requests[1].key).not.toBe(requests[0].key)
+})
+
+test('核对面板打开时收到新版本，先展示更新，不能按旧内容入库', async ({ page }) => {
+  let latest = false
+  const requests: unknown[] = []
+  await page.route(`**/api/v1/imports/${batchId}`, (route) =>
+    route.fulfill({
+      json: envelope({
+        ...photoBatch,
+        job_status: latest ? 'succeeded' : 'running',
+        rows: [
+          latest
+            ? { ...row(id1, 1), version: 2, draft: { ...attributes, name: '新名称' } }
+            : row(id1, 1),
+        ],
+      }),
+    }),
+  )
+  await page.route(`**/api/v1/imports/${batchId}/confirm`, (route) => {
+    requests.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: envelope({ rows: [{ row_id: id1, status: 'confirmed', garment_id: id1, errors: [] }] }),
+    })
+  })
+  await page.goto(`/imports/${batchId}`)
+  const single = page.getByRole('button', { name: '核对入库', exact: true })
+  await expect(single).toBeVisible()
+  await expect(page.getByLabel('选择第 1 行')).toHaveCount(0)
+  await expect(page.locator('.import-confirm-bar')).toHaveCount(0)
+  await single.click()
+  const review = page.getByRole('dialog')
+  await expect(review).toContainText('白色衬衫')
+  latest = true
+  await expect(page.locator('.review-table')).toContainText('新名称')
+  const confirm = review.getByRole('button', { name: '确认入库', exact: true })
+  await confirm.click()
+  await expect(review).toContainText('新名称')
+  await expect(review.getByRole('alert')).toContainText('请重新核对')
+  expect(requests).toEqual([])
+  await confirm.click()
+  await expect(page.getByText('本次确认：1 件已入库。')).toBeVisible()
+  expect(requests).toEqual([{ rows: [{ row_id: id1, expected_version: 2 }] }])
+})
+
+test('去背景完成后版本冲突，定位到读取入口，手动修改仅在复核后提交', async ({ page }) => {
+  const initial = row(id1, 1)
+  const ready = {
+    ...initial,
+    has_cutout: true,
+    cutout_status: 'succeeded',
+    draft: { ...initial.draft, name: '后台返回的名称' },
+    version: 2,
+  }
+  const edits: unknown[] = []
+  await page.route(`**/api/v1/imports/${batchId}`, (route) =>
+    route.fulfill({
+      json: envelope({
+        ...photoBatch,
+        job_status: edits.length ? 'succeeded' : 'running',
+        rows: [edits.length ? ready : { ...initial, cutout_status: 'running' }],
+      }),
+    }),
+  )
+  await page.route(`**/api/v1/imports/${batchId}/rows/${id1}`, (route) => {
+    const body = route.request().postDataJSON()
+    edits.push(body)
+    if (edits.length === 1)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: { code: 'VERSION_CONFLICT', message: '审核行已更新，请保留草稿并重新读取' },
+          request_id: batchId,
+        },
+      })
+    return route.fulfill({
+      json: envelope({ ...ready, draft: { ...ready.draft, ...body.changes }, version: 3 }),
+    })
+  })
+  await page.goto(`/imports/${batchId}`)
+  await page.getByRole('button', { name: '修改属性' }).click()
+  const name = page.getByLabel('名称', { exact: true })
+  const category = page.getByLabel('品类', { exact: true })
+  await name.fill('我的白鞋')
+  await category.selectOption('shoes')
+  await page.getByRole('button', { name: '外观与场景' }).click()
+  const save = page.getByRole('button', { name: '保存修改' })
+  await save.click()
+  const refresh = page.getByRole('button', { name: '保留草稿并读取新版本' })
+  await expect(refresh).toBeFocused()
+  await expect(refresh).toBeInViewport()
+  await refresh.click()
+  await expect(page.getByText('已读取新版本，手动修改已保留。请核对后再次保存。')).toBeFocused()
+  await expect(name).toHaveValue('我的白鞋')
+  await expect(category).toHaveValue('shoes')
+  const changes = { name: '我的白鞋', category: 'shoes' }
+  expect(edits).toEqual([{ expected_version: 1, changes }])
+  await save.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(edits).toEqual([
+    { expected_version: 1, changes },
+    { expected_version: 2, changes },
+  ])
 })
 
 test('review isolates source errors and protects editor drafts; actions require confirmation', async ({

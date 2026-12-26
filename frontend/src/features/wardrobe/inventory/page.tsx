@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useToolNavigation } from '../use-tool-navigation'
 import { useQuery } from '@tanstack/react-query'
 import { ClipboardList, Settings2, RefreshCw, Shirt, ChevronRight } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/page-header'
@@ -28,7 +29,7 @@ function includes(view: View, count: Count, enabled: boolean) {
   return count.conclusion === 'unset'
 }
 export function InventoryPage() {
-  const [params, setParams] = useSearchParams()
+  const { params, setParams, wardrobeReturn } = useToolNavigation()
   const season = seasonSchema.catch('spring').parse(params.get('season') ?? 'spring')
   const view = (params.get('view') ?? 'all') as View
   const activeView = Object.hasOwn(views, view) ? view : 'all'
@@ -55,7 +56,7 @@ export function InventoryPage() {
   const returnTo = `/wardrobe/inventory?season=${season}&view=${activeView}`
   return (
     <section className="inventory-page">
-      <PageHeader title="四季盘点" backTo="/wardrobe" backLabel="返回衣橱" />
+      <PageHeader title="四季盘点" backTo={wardrobeReturn} backLabel="返回衣橱" />
       <nav className="inventory-seasons" aria-label="选择盘点季节">
         {Object.entries(seasons).map(([key, name]) => (
           <Button

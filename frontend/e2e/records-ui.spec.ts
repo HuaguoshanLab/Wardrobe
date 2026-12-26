@@ -19,7 +19,7 @@ const revision = {
   created_at: '2026-10-01T00:00:00Z',
 }
 
-test('four tabs, complete month markers and detail return preserve calendar context', async ({
+test('four navigation links, on-demand month markers and detail return preserve date filters', async ({
   page,
 }, testInfo) => {
   const writes: string[] = []
@@ -59,14 +59,19 @@ test('four tabs, complete month markers and detail return preserve calendar cont
   await expect(page.getByRole('navigation').getByRole('link', { name: '穿搭记录' })).toHaveClass(
     'active',
   )
-  await expect(page.getByRole('button', { name: `${today()}，2 套穿着` })).toBeVisible()
+  const currentDay = page.getByRole('button', { name: `穿着日历，当前 ${today()}` })
+  await currentDay.click()
+  const marked = page.getByRole('button', { name: `${today()}，2 套穿着` })
+  await expect(marked).toBeVisible()
+  await expect(marked).toHaveAttribute('aria-pressed', 'true')
+  await marked.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.record-card')).toHaveCount(2)
   await page.locator('.record-card-link').first().click()
   await page.getByRole('link', { name: '返回穿搭记录' }).click()
-  await expect(page.getByRole('button', { name: '日历', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(currentDay).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL((url) => url.searchParams.get('date') === today())
   await expect(page.locator('.record-card')).toHaveCount(2)
   await page.screenshot({ path: testInfo.outputPath('calendar.png'), animations: 'disabled' })
   expect(writes).toEqual([])
@@ -179,8 +184,99 @@ test('real archive and snapshot previews keep the palette, load pictures and bro
   await page.screenshot({ path: testInfo.outputPath('wear.png'), animations: 'disabled' })
   await page.getByRole('button', { name: '关闭面板' }).click()
   await page.getByRole('link', { name: '返回穿搭记录' }).click()
-  await page.getByRole('button', { name: '日历', exact: true }).click()
+  await page.getByRole('button', { name: '穿着日历', exact: true }).click()
   await expect(page.getByRole('region', { name: '穿着月历' })).toHaveAttribute('aria-busy', 'false')
   await page.screenshot({ path: testInfo.outputPath('calendar-live.png'), animations: 'disabled' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('只看收藏和穿着日期可交叉筛选，关闭月历、刷新、详情返回和单独清除都保留上下文', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const day = today()
+  const errors: string[] = []
+  let months = 0
+  const saved = {
+    id,
+    revision_id: id,
+    name: '周末散步',
+    version: 1,
+    created_at: revision.created_at,
+    revision,
+  }
+  const rows = [id, other].map((key) => ({
+    id: key,
+    revision_id: key,
+    worn_on: day,
+    timezone: 'Asia/Shanghai',
+    notes: '',
+    version: 1,
+    created_at: revision.created_at,
+    revision: { ...revision, id: key },
+  }))
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**/api/v1/**', (route) => {
+    const req = route.request()
+    if (req.method() !== 'GET') {
+      errors.push(req.method() + ' ' + req.url())
+      return route.abort()
+    }
+    const url = new URL(req.url())
+    const send = (items: unknown[]) =>
+      route.fulfill({ json: envelope({ items, next_cursor: null }) })
+    if (url.pathname.endsWith('/outfit-revisions'))
+      return send([{ revision, version: 1, hidden_from_history_at: null }])
+    if (url.pathname.endsWith('/favorites')) return send([saved])
+    if (url.pathname.endsWith('/wear-records')) {
+      months++
+      return send(
+        rows.filter((r) => r.worn_on.startsWith(url.searchParams.get('start')!.slice(0, 7))),
+      )
+    }
+    if (url.pathname.includes('/outfit-revisions/'))
+      return route.fulfill({ json: envelope(revision) })
+    return route.continue()
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const cards = page.locator('.record-card')
+  const toggle = button('只看收藏')
+  await page.goto('/collections?view=history')
+  await expect(cards).toHaveCount(1)
+  await expect(page.getByRole('group', { name: '记录类型' })).toHaveCount(0)
+  await expect(cards.first().getByText('已收藏', { exact: true })).toHaveCount(1)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  expect(months).toBe(0)
+  await button('穿着日历').click()
+  await expect(button(`${day}，1 套已收藏的穿着`)).toBeVisible()
+  await button('上个月').click()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL('/collections?view=favorites')
+  await button('穿着日历').click()
+  await button(`${day}，1 套已收藏的穿着`).click()
+  const combined =
+    '/collections?view=calendar&month=' + day.slice(0, 7) + '&date=' + day + '&favorites=1'
+  await expect(page).toHaveURL(combined)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(cards).toHaveCount(1)
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('link', { name: '查看搭配：周末散步' }).click()
+  await page.getByRole('link', { name: '返回穿搭记录' }).click()
+  await expect(page).toHaveURL(combined)
+  await toggle.click()
+  await expect(cards).toHaveCount(2)
+  await expect(button('穿着日历，当前 ' + day)).toBeVisible()
+  await toggle.click()
+  await button('清除穿着日期').click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL('/collections?view=favorites')
+  await expect(button('穿着日历')).toBeFocused()
+  await toggle.click()
+  await expect(page).toHaveURL('/collections?view=history')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(errors).toEqual([])
 })

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './editor-design.css'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { GarmentEditor, type Attributes } from '../wardrobe'
@@ -23,12 +23,15 @@ export function RowEditor({
   onClose: () => void
 }) {
   const editorRef = useRef<HTMLDivElement>(null)
+  const reloadButton = useRef<HTMLButtonElement>(null)
+  const reloadNotice = useRef<HTMLParagraphElement>(null)
   const [advance, setAdvance] = useState(false)
   const [snapshot, setSnapshot] = useState(row)
   const [changes, setChanges] = useState<Partial<ImportDraft>>({})
   const [discard, setDiscard] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState('')
+  const [refreshed, setRefreshed] = useState(false)
   const [detailErrors, setDetailErrors] = useState<Record<string, string>>({})
   const [subtypeReset, setSubtypeReset] = useState(false)
   const client = useQueryClient()
@@ -44,6 +47,11 @@ export function RowEditor({
       else onClose()
     },
   })
+  useEffect(() => {
+    const target = mutation.error ? reloadButton.current : reloadNotice.current
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'center' })
+  }, [mutation.error, refreshed])
   const close = () => {
     if (mutation.isPending || refreshing) return
     if (Object.keys(changes).length) setDiscard(true)
@@ -72,20 +80,24 @@ export function RowEditor({
         </div>
         {mutation.error && (
           <div className="notice">
-            <p role="alert" className="error">
+            <p id="import-save-error" role="alert" className="error">
               {mutation.error.message}
             </p>
             <Button
+              ref={reloadButton}
+              aria-describedby="import-save-error"
               variant="outline"
               disabled={refreshing}
               onClick={async () => {
                 setRefreshing(true)
+                setRefreshError('')
                 try {
                   const batch = await getBatch(batchId)
                   const latest = batch.rows.find((item) => item.id === row.id)
                   if (!latest || ['confirmed', 'skipped'].includes(latest.row_status))
                     throw new Error('这件单品已入库或移除，请关闭编辑查看最新结果')
                   setSnapshot(latest)
+                  setRefreshed(true)
                   client.setQueryData(['import', batchId], batch)
                   mutation.reset()
                 } catch (reason) {
@@ -102,6 +114,11 @@ export function RowEditor({
         {refreshError && (
           <p role="alert" className="error">
             {refreshError}
+          </p>
+        )}
+        {refreshed && !mutation.error && (
+          <p className="notice" ref={reloadNotice} role="status" tabIndex={-1}>
+            已读取新版本，手动修改已保留。请核对后再次保存。
           </p>
         )}
         <fieldset disabled={mutation.isPending || refreshing} className="import-error-fields">
@@ -153,8 +170,11 @@ export function RowEditor({
                       parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message]),
                     ),
               )
-              if (parsed.success) mutation.mutate()
-              else
+              if (parsed.success) {
+                setRefreshed(false)
+                setRefreshError('')
+                mutation.mutate()
+              } else
                 requestAnimationFrame(() => {
                   const field =
                     editorRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')

@@ -65,7 +65,7 @@ export function UsageCard({
           ) : (
             <Link
               className="button button-outline"
-              to={`/wardrobe/${item.garment_id}/lifecycle`}
+              to={`/wardrobe/${item.garment_id}`}
               state={{ usageReturn: returnTo }}
             >
               查看可用状态

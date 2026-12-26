@@ -116,9 +116,7 @@ export function ProcessForm({
         </label>
       </fieldset>
       {action === 'repair' ? (
-        <p className="notice">
-          保存后记为维修中、暂不可穿；仍是持有库存。完成维修请在生命周期中重新确认状况与可用性。
-        </p>
+        <p className="notice">维修期间暂不可穿。修好后可在单品详情确认状况并恢复可穿。</p>
       ) : (
         <>
           {preview.isFetching && <p role="status">正在核对全部季节…</p>}

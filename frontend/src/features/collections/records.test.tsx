@@ -114,12 +114,18 @@ it('legacy calendar redirects and same-day records remain separate without write
     revision: { ...revision, id: key },
   }))
   const router = mount('/calendar')
-  await screen.findByRole('button', { name: `${today()}，2 套穿着` })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: `穿着日历，当前 ${today()}` }))
+  expect(await screen.findByRole('button', { name: `${today()}，2 套穿着` })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await user.click(screen.getByRole('button', { name: '关闭面板' }))
   expect(await screen.findAllByRole('link', { name: '查看搭配：一套搭配' })).toHaveLength(2)
   expect(router.state.location.search).toBe('?view=calendar')
   expect(writes).toHaveLength(0)
 })
-it('detail finds favorites beyond the first page and returns to the original subtab', async () => {
+it('detail finds favorites beyond the first page and returns to the original filter', async () => {
   const favorite = { id, revision_id: id, name: '通勤收藏', version: 2, created_at: '', revision }
   server.use(
     http.get('/api/v1/favorites', ({ request }) =>
@@ -232,7 +238,111 @@ it('conflict recovery keeps edited notes and reads the latest untouched date and
 it('backfilling from a selected day carries the date into the wear form', async () => {
   const user = userEvent.setup()
   mount('/collections?view=history&record_on=2026-10-01')
-  await user.click(await screen.findByRole('button', { name: '记录穿着' }))
+  await user.click(await screen.findByRole('button', { name: '补记这套' }))
   expect(screen.getByLabelText('实际穿着日期')).toHaveValue('2026-10-01')
+  expect(writes).toHaveLength(0)
+})
+
+it('only saved outfits intersect actual wears independently of the loaded history page', async () => {
+  const day = today()
+  const saved = { ...revision, id: second }
+  favorites = [
+    { id, revision_id: second, name: '保留的收藏', version: 1, created_at: '', revision: saved },
+  ]
+  wears = [revision, saved].map((r) => ({
+    id: r.id,
+    revision_id: r.id,
+    worn_on: day,
+    timezone: 'Asia/Shanghai',
+    notes: '',
+    version: 1,
+    created_at: '',
+    revision: r,
+  }))
+  const user = userEvent.setup()
+  mount('/collections?view=calendar&favorites=1')
+  await screen.findByText('保留的收藏')
+  expect(screen.getAllByRole('article')).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: '清除穿着日期' }))
+  await screen.findByRole('button', { name: '记录穿着' })
+  expect(screen.getByText('保留的收藏')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '只看收藏' }))
+  await screen.findByText('一套搭配')
+  expect(screen.queryByText('保留的收藏')).not.toBeInTheDocument()
+  expect(writes).toHaveLength(0)
+})
+
+it('a failed favorites query is recoverable and does not show a false empty filtered day', async () => {
+  const day = today()
+  const user = userEvent.setup()
+  favorites = [{ id, revision_id: id, name: '通勤', version: 1, created_at: '', revision }]
+  wears = [
+    {
+      id,
+      revision_id: id,
+      worn_on: day,
+      timezone: 'Asia/Shanghai',
+      notes: '',
+      version: 1,
+      created_at: '',
+      revision,
+    },
+  ]
+  server.use(
+    http.get(
+      '/api/v1/favorites',
+      () =>
+        HttpResponse.json({ error: { code: 'FAILED', message: '暂时无法读取' } }, { status: 500 }),
+      { once: true },
+    ),
+  )
+  mount('/collections?view=calendar&favorites=1')
+  const retry = await screen.findByRole('button', { name: '重试收藏状态' })
+  expect(screen.queryByText('当天没有已收藏的穿搭')).not.toBeInTheDocument()
+  expect(screen.queryByRole('article')).not.toBeInTheDocument()
+  await user.click(retry)
+  await screen.findByText('通勤')
+  expect(writes).toHaveLength(0)
+})
+
+it('backfill follows the confirmed date exactly once, editing a date follows the moved record', async () => {
+  const user = userEvent.setup()
+  const router = mount('/collections?view=calendar&month=2024-02&date=2024-02-29')
+  const saved: string[] = []
+  const save = async ({ request }: { request: Request }) => {
+    const body = (await request.json()) as { worn_on: string }
+    saved.push(body.worn_on)
+    wears = [
+      {
+        id,
+        revision_id: id,
+        revision,
+        worn_on: body.worn_on,
+        timezone: 'Asia/Shanghai',
+        notes: '',
+        version: saved.length,
+        created_at: revision.created_at,
+      },
+    ]
+    return HttpResponse.json(envelope(wears[0]))
+  }
+  server.use(http.post('/api/v1/wear-records', save), http.patch('/api/v1/wear-records/:id', save))
+  await user.click(await screen.findByRole('link', { name: '从历史补记' }))
+  await user.click(await screen.findByRole('button', { name: '补记这套' }))
+  expect(screen.getByLabelText('实际穿着日期')).toHaveValue('2024-02-29')
+  expect(saved).toEqual([])
+  await user.click(screen.getByRole('button', { name: '确认记录穿着' }))
+  await user.click(await screen.findByRole('button', { name: '编辑记录' }))
+  expect(router.state.location.search).toBe('?view=calendar&month=2024-02&date=2024-02-29')
+  expect(saved).toEqual(['2024-02-29'])
+  const date = screen.getByLabelText('实际穿着日期')
+  await user.clear(date)
+  await user.type(date, '2024-03-01')
+  await user.click(screen.getByRole('button', { name: '保存修改' }))
+  await waitFor(() =>
+    expect(router.state.location.search).toBe('?view=calendar&month=2024-03&date=2024-03-01'),
+  )
+  await screen.findByRole('button', { name: '编辑记录' })
+  expect(saved).toEqual(['2024-02-29', '2024-03-01'])
   expect(writes).toHaveLength(0)
 })

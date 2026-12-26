@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
+import { ChevronRight } from 'lucide-react'
 import { GarmentImage } from '../image'
 import type { Garment } from '../api'
-import { status } from './state'
+import { garmentSummary } from '../garment-summary'
 
 export function CarePicker({
   items,
@@ -9,18 +10,20 @@ export function CarePicker({
   busy,
   onToggle,
   returnTo,
+  fields,
 }: {
   items: Garment[]
   selected: Garment[]
   busy: boolean
   onToggle: (g: Garment) => void
   returnTo: string
+  fields?: Record<string, Record<string, string>>
 }) {
   return (
     <div className="care-items">
       {items.map((g) => {
         const checked = selected.some((s) => s.id === g.id)
-        const name = g.name || '未命名单品'
+        const { name, status } = garmentSummary(g, fields)
         return (
           <article className="care-item" data-selected={checked} key={g.id}>
             <label className="care-item-select" data-selected={checked}>
@@ -35,7 +38,7 @@ export function CarePicker({
               <span>
                 <strong>{name}</strong>
                 <small className="care-status">
-                  {status(g)}
+                  {status}
                   {checked && <span className="care-selected-label"> · 已选</span>}
                 </small>
                 <small>位置：{g.lifecycle.location || '未填写'}</small>
@@ -43,10 +46,12 @@ export function CarePicker({
             </label>
             <Link
               className="text-link care-detail"
-              to={`/wardrobe/${g.id}/lifecycle`}
+              aria-label="查看状态与资料"
+              title="查看状态与资料"
+              to={`/wardrobe/${g.id}`}
               state={{ careReturn: returnTo }}
             >
-              查看状态与资料
+              <ChevronRight size={18} aria-hidden="true" />
             </Link>
           </article>
         )

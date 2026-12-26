@@ -134,7 +134,7 @@ E2E_BASE_URL=http://localhost:8088 npx playwright test -c playwright.ui.config.t
 
 2026-10-28 今日穿搭改造：收藏/穿着在原页面板完成；单品面板可锁定与替换，调整面板分单品/文字两种方式；条件草稿自动本地保存。测试范围、已知限制和证据见 [本轮记录](../docs/history/2026-10-28-today-refinement.md)。
 
-2026-10-28 穿搭记录：主导航四项，`/collections?view=history|favorites|calendar` 提供三个分栏，旧 `/calendar` 自动跳转。详情返回来源分栏与日期，月历读取整月分页。UI 回归增加 `records-ui.spec.ts`，写入通过浏览器模拟；实现与验证见 [本轮记录](../docs/history/2026-10-28-records-refinement.md)。
+穿搭记录沿用 `/collections?view=history|favorites|calendar` 和旧 `/calendar` 地址。默认列表按搭配保存日期分组，`view=favorites` 开启「只看收藏」，`view=calendar&month=YYYY-MM&date=YYYY-MM-DD` 按穿着日期查看，追加 `favorites=1` 可交叉筛选。月历按需读取整月分页，补记使用 `record_on`。从详情或反馈返回时恢复筛选和列表位置。交互见[界面约定](../docs/design/UI.md)，回归见 `records.test.tsx`、`records-ui.spec.ts` 和隔离环境的 `collections.spec.ts`。
 
 2026-10-28 设置优化：四个设置子页增加摘要分组、表单离开保护、城市原请求恢复与条件来源返回、备份覆盖确认面板和独立服务状态。`settings-ui.spec.ts` 验证只读浏览及模拟保存/覆盖操作，禁止在业务环境执行真实恢复测试。证据见 [设置优化](../docs/history/2026-10-28-settings-refinement.md)。
 
@@ -158,11 +158,11 @@ P7.3：日历记录的「穿后反馈」进入 `/collections/wear/:recordId/feed
 
 P7.3 界面已优化为感受选择、保存状态和两种用途预览；切换用途保留各自编辑，条件页空参考可继续重写。组件与浏览器验证、部署证据见 [界面优化记录](../docs/history/2026-10-30-p7-3-ui.md)。
 
-P7.4：衣橱「利用情况」进入 `/wardrobe/usage`，范围/分组/页码存于 URL；从单品进入条件页先核对当前状态，点击生成才锁定。隔离完整流程使用 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8104 npx playwright test -c playwright.p7-4.config.ts`；部署后仅运行 `playwright.usage-ui.config.ts`（统计页四尺寸与指定单品条件页、写请求全部拦截、默认城市模拟为空以免天气缓存写入）。行为与证据见 [P7.4](../docs/P7-4.md)。
+P7.4：衣橱「工具 → 整理与统计 → 穿着统计」进入 `/wardrobe/usage`，范围/分组/页码存于 URL；从单品进入条件页先核对当前状态，点击生成才锁定。隔离完整流程使用 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8104 npx playwright test -c playwright.p7-4.config.ts`；部署后仅运行 `playwright.usage-ui.config.ts`（统计页四尺寸与指定单品条件页、写请求全部拦截、默认城市模拟为空以免天气缓存写入）。行为与证据见 [P7.4](../docs/P7-4.md)。
 
 P7.4 交互验证覆盖统计卡片筛选、慢网焦点、分页回到列表、指定单品禁用与移除保留草稿，见 [界面优化记录](../docs/history/2026-10-30-p7-4-ui.md)。
 
-P7.5：衣橱「洗衣与批量管理」进入 `/wardrobe/care`；跨页明确选择、提交前核对、逐项结果、原键恢复及失败项重新确认。行为见 [P7.5](../docs/P7-5.md)。独立 Fake 栈 `scripts/compose.p7-5.json` 使用 8105；前端目录执行 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.p7-5.config.ts`。界面与真实清单只读检查执行 `E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.care-ui.config.ts`；部署只读改为 8088，写请求全部拦截。Chromium/Pixel 7 视口不等同真机 Safari 验收。
+P7.5：衣橱「工具 → 洗衣清单」进入 `/wardrobe/care`；跨页明确选择、提交前核对、逐项结果、原键恢复及失败项重新确认。行为见 [P7.5](../docs/P7-5.md)。独立 Fake 栈 `scripts/compose.p7-5.json` 使用 8105；前端目录执行 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.p7-5.config.ts`。界面与真实清单只读检查执行 `E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.care-ui.config.ts`；部署只读改为 8088，写请求全部拦截。Chromium/Pixel 7 视口不等同真机 Safari 验收。
 
 P7.5 界面优化：设置前置、滚动核对栏、图片与目标变化预览、失败优先结果、只选失败项重新核对及焦点恢复。`playwright.care-ui.config.ts` 共 14 项，包含正常动画结束后焦点断言。业务回归与界面验收应顺序运行，避免备份维护屏障干扰读取；实现和部署证据见 [UI/UX 记录](../docs/history/2026-10-30-p7-5-ui.md)。
 

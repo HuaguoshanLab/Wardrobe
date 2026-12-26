@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { selectFiles } from './file-preview'
+import { fileSize, selectFiles } from './file-preview'
 
 it('keeps valid selections and reports individual invalid files while appending and deduplicating', () => {
   const first = new File(['one'], 'one.png', { lastModified: 1 })
@@ -26,4 +26,11 @@ it('checks the cumulative photo limit and Excel extension', () => {
     'extra.png：合计超过 200 MB',
   ])
   expect(selectFiles([], [new File(['x'], 'legacy.xls')], 'excel').files).toEqual([])
+})
+
+it('distinguishes tiny files from empty files in upload previews', () => {
+  expect(fileSize(0)).toBe('0 B')
+  expect(fileSize(512)).toBe('512 B')
+  expect(fileSize(3140)).toBe('3.1 KB')
+  expect(fileSize(1024 ** 2)).toBe('1.0 MB')
 })

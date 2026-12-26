@@ -26,11 +26,13 @@ for (const [width, height] of [
           }
         : {}),
     })
+    const capabilities = await page.request.get('/api/v1/capabilities')
+    expect(capabilities.ok()).toBe(true)
+    const body = await capabilities.json()
     await page.route('**/api/v1/capabilities', async (route) => {
-      const response = await route.fetch()
-      const body = await response.json()
-      if (epoch) body.data.data_epoch = epoch
-      await route.fulfill({ json: body })
+      await route.fulfill({
+        json: epoch ? { ...body, data: { ...body.data, data_epoch: epoch } } : body,
+      })
     })
     await page.route('**/api/v1/wardrobe/care?*', async (route) => {
       if (state === 'error') return route.abort()
@@ -60,7 +62,14 @@ for (const [width, height] of [
     )
     await page.screenshot({ path: info.outputPath('wardrobe-entry.png') })
     await page.getByRole('button', { name: '更多衣橱工具' }).click()
-    await page.getByRole('link', { name: '洗衣与批量管理', exact: true }).click()
+    await page.getByRole('link', { name: '洗衣清单', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '洗衣清单' })).toBeVisible()
+    if (height > 500) {
+      await expect(
+        page.getByRole('checkbox', { name: '选择：浅蓝色棉质衬衫', exact: true }),
+      ).toBeInViewport({ ratio: 1 })
+    }
+    await expect(page.getByRole('region', { name: '本次批量操作' })).toHaveCount(0)
     await page.getByRole('checkbox', { name: '选择：浅蓝色棉质衬衫', exact: true }).check()
     await expect(page.getByRole('button', { name: '只看已选（1）' })).toBeVisible()
     await page.getByRole('checkbox', { name: '选择：待洗单品 20', exact: true }).focus()

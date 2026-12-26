@@ -189,14 +189,7 @@ function ReviewForm({
       <fieldset disabled={operation.busy}>
         <div className="seasonal-buttons">
           <Link className="text-link" state={returnState} to={`/wardrobe/${item.garment_id}`}>
-            修改分类与属性
-          </Link>
-          <Link
-            className="text-link"
-            state={returnState}
-            to={`/wardrobe/${item.garment_id}/lifecycle`}
-          >
-            修改状况与资料
+            查看并编辑单品
           </Link>
         </div>
         <label className="seasonal-check">

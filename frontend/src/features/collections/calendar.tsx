@@ -21,19 +21,31 @@ export function RecordCalendar({
   month,
   date,
   items,
+  onlyFavorites,
   onMonth,
   onDate,
   loading,
+  retry,
 }: {
   month: string
-  date: string
+  date?: string
   items: Wear[]
+  onlyFavorites: boolean
   onMonth: (value: string) => void
   onDate: (value: string) => void
   loading: boolean
+  retry?: () => void
 }) {
+  const current = today()
   const counts = new Map<string, number>()
   for (const item of items) counts.set(item.worn_on, (counts.get(item.worn_on) ?? 0) + 1)
+  const label = (day: string) => {
+    if (day > current) return day + '，未来日期'
+    if (retry) return day + '，读取失败'
+    if (loading) return day + '，正在读取'
+    if (!counts.has(day)) return day + (onlyFavorites ? '，无已收藏的穿着' : '，无穿着记录')
+    return day + '，' + counts.get(day) + (onlyFavorites ? ' 套已收藏的穿着' : ' 套穿着')
+  }
   return (
     <section className="record-calendar" aria-label="穿着月历" aria-busy={loading}>
       <div className="calendar-month">
@@ -49,12 +61,13 @@ export function RecordCalendar({
             aria-label="月份"
             type="month"
             value={month}
-            max={today().slice(0, 7)}
+            max={current.slice(0, 7)}
             min="1900-01"
             onChange={(e) => {
               if (
                 /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) &&
-                e.target.value <= today().slice(0, 7)
+                e.target.value >= '1900-01' &&
+                e.target.value <= current.slice(0, 7)
               )
                 onMonth(e.target.value)
             }}
@@ -62,7 +75,7 @@ export function RecordCalendar({
         </label>
         <button
           aria-label="下个月"
-          disabled={month >= today().slice(0, 7)}
+          disabled={month >= current.slice(0, 7)}
           onClick={() => onMonth(shiftMonth(month, 1))}
         >
           <ChevronRight size={20} />
@@ -78,10 +91,11 @@ export function RecordCalendar({
           day ? (
             <button
               key={day}
-              disabled={day > today()}
+              disabled={day > current}
               aria-pressed={day === date}
-              aria-current={day === today() ? 'date' : undefined}
-              aria-label={`${day}${loading ? '，正在读取' : counts.has(day) ? `，${counts.get(day)} 套穿着` : '，无穿着记录'}`}
+              data-worn={counts.has(day) || undefined}
+              aria-current={day === current ? 'date' : undefined}
+              aria-label={label(day)}
               onClick={() => onDate(day)}
             >
               <span>{Number(day.slice(-2))}</span>
@@ -93,15 +107,20 @@ export function RecordCalendar({
         )}
       </div>
       <div className="calendar-caption">
-        <span>{loading ? '正在读取整月记录…' : `本月记录了 ${counts.size} 天`}</span>
-        <button
-          onClick={() => {
-            onMonth(today().slice(0, 7))
-            onDate(today())
-          }}
-        >
-          回到今天
-        </button>
+        {retry ? (
+          <button className="calendar-error" onClick={retry}>
+            整月记录读取失败，重试
+          </button>
+        ) : (
+          <span>
+            {loading
+              ? '正在读取整月记录…'
+              : onlyFavorites
+                ? `收藏搭配穿了 ${counts.size} 天`
+                : `本月记录了 ${counts.size} 天`}
+          </span>
+        )}
+        <button onClick={() => onDate(current)}>查看今天</button>
       </div>
     </section>
   )

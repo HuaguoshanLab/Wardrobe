@@ -44,7 +44,12 @@ export function ManualSaved({ result, returnTo }: { result: ManualResult; return
           查看保存的搭配
         </Link>
         <Link className="button button-outline" to={returnTo}>
-          返回{returnTo.startsWith('/wardrobe') ? '衣橱' : '穿搭记录'}
+          返回
+          {returnTo.startsWith('/wardrobe')
+            ? '衣橱'
+            : returnTo.startsWith('/collections')
+              ? '穿搭记录'
+              : '今日穿搭'}
         </Link>
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { mockAudit, revision } from './content-audit-fixtures'
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/**', (route) =>
     route.request().method() === 'GET' ? route.continue() : route.abort(),
@@ -39,7 +40,7 @@ test('tag drafts survive Back and nested confirmation; discard clears history', 
   await expect(confirm).toBeVisible()
   await page.screenshot({ path: info.outputPath('tag-discard.png') })
   await page.getByRole('button', { name: '放弃修改', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '更多衣橱工具' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '衣橱工具' })).toBeVisible()
   await expect(page.getByRole('button', { name: '管理标签' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -70,6 +71,7 @@ test('small-screen upload entry is visible and editable text stays 16px', async 
 })
 
 test('route-backed adjustment closes without reopening on Back', async ({ page }) => {
+  const audit = await mockAudit(page, revision())
   await page.goto('/settings')
   await page.getByRole('link', { name: '今日穿搭', exact: true }).click()
   await page.getByRole('button', { name: '调整这套', exact: true }).click()
@@ -80,4 +82,6 @@ test('route-backed adjustment closes without reopening on Back', async ({ page }
   await expect.poll(() => page.evaluate(() => !!history.state?.__wardrobeSheet)).toBe(false)
   await page.goBack()
   await expect(page).toHaveURL('/settings')
+  expect(audit.writes).toEqual([])
+  expect(audit.errors).toEqual([])
 })

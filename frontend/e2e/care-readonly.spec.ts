@@ -14,8 +14,8 @@ test('deployed care reads current garments and confirmation without writing', as
   })
   await page.goto('/wardrobe')
   await page.getByRole('button', { name: '更多衣橱工具' }).click()
-  await page.getByRole('link', { name: '洗衣与批量管理', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '洗衣与批量管理' })).toBeVisible()
+  await page.getByRole('link', { name: '洗衣清单', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '洗衣清单' })).toBeVisible()
   const loaded = page.waitForResponse(
     (r) =>
       r.url().includes('/api/v1/wardrobe/care?') &&
@@ -35,7 +35,7 @@ test('deployed care reads current garments and confirmation without writing', as
     await page.screenshot({ path: info.outputPath('deployed-confirmation.png') })
     await page.keyboard.press('Escape')
     await first.getByRole('link', { name: '查看状态与资料' }).click()
-    await page.getByRole('link', { name: '返回洗衣与批量管理' }).click()
+    await page.getByRole('link', { name: '返回洗衣清单' }).click()
     await expect(page.getByRole('button', { name: '只看已选（1）' })).toBeVisible()
     await page.reload()
     await expect(page.getByRole('button', { name: '只看已选（1）' })).toBeVisible()

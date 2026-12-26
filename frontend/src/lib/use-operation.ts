@@ -19,6 +19,7 @@ export function useOperation(
     path: string,
     method: Operation['method'],
   ) => void,
+  accepts?: (value: unknown) => boolean,
 ) {
   const storageKey = `wardrobe.${namespace}.pending`
   const client = useQueryClient()
@@ -42,6 +43,7 @@ export function useOperation(
         },
         body: op.body === undefined ? undefined : JSON.stringify(op.body),
       })
+      if (accepts && !accepts(value)) throw new Error('无法确认保存结果，请重试同一操作。')
       localStorage.removeItem(storageKey)
       setPending(null)
       setNotice('操作已保存。')

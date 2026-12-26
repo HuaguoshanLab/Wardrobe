@@ -6,11 +6,13 @@ export function GarmentImage({
   alt,
   className = '',
   retry = true,
+  onLoad,
 }: {
   src: string
   alt: string
   className?: string
   retry?: boolean
+  onLoad?: () => void
 }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -39,6 +41,7 @@ export function GarmentImage({
       src={src}
       alt={alt}
       loading="lazy"
+      onLoad={onLoad}
       onError={() => setFailed(true)}
     />
   )

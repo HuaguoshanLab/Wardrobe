@@ -27,6 +27,7 @@ export function CareActionBar({
 }) {
   const submitted = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  if (!draft.selected.length && !confirming) return null
   return (
     <div className="care-action-bar" role="region" aria-label="本次批量操作">
       <div className="care-action-summary">

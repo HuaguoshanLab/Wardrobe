@@ -250,10 +250,6 @@
 .template-field-group .rotation-choice {
   margin: 0;
 }
-.template-field-group .rotation-choice-intro,
-.template-field-group .rotation-choice-help > small {
-  display: none;
-}
 .template-version-review {
   display: grid;
   gap: 16px;

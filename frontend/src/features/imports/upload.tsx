@@ -1,6 +1,7 @@
 import { StepProgress } from '../../components/ui/step-progress'
 import './workflow.css'
 import { z } from 'zod'
+import { FileSpreadsheet, ImagePlus, Images, Upload } from 'lucide-react'
 import { PageHeader } from '../../components/ui/page-header'
 import { UploadGuidance } from './upload-guidance'
 import { useRef, useState } from 'react'
@@ -12,7 +13,7 @@ import { operationId } from '../../lib/id'
 import { getCapabilities } from '../system/api'
 import { Sheet } from '../../components/ui/sheet'
 import { LeaveGuard } from './leave-guard'
-import { FilePreview, fileIdentity, selectFiles } from './file-preview'
+import { FilePreview, fileIdentity, fileSize, selectFiles } from './file-preview'
 import { acceptedSchema } from './api'
 
 const uploadOperationSchema = z.object({ signature: z.string(), key: z.string() })
@@ -97,13 +98,12 @@ export function ImportPage() {
         backTo={supplyId.success ? `/wardrobe/organization/plans/${supplyId.data}` : '/wardrobe'}
         backLabel={supplyId.success ? '返回补充计划' : '返回衣橱'}
       />
-      <p className="muted">先预览、再确认。只有你确认的单品才会进入衣橱。</p>
       <StepProgress label="录入步骤" steps={['选择文件', '检查修改', '确认入库']} current={0} />
-      <div className="import-choices">
+      <div className="import-choices" role="group" aria-label="录入方式">
         {(['photos', 'excel'] as const).map((value) => (
           <button
             key={value}
-            className={`panel import-choice ${kind === value ? 'selected' : ''}`}
+            className="import-choice"
             aria-pressed={kind === value}
             disabled={mutation.isPending || !!pending}
             onClick={() => {
@@ -112,8 +112,12 @@ export function ImportPage() {
               else switchKind(value)
             }}
           >
-            <strong>{value === 'photos' ? '批量上传照片' : '导入 Excel'}</strong>
-            <span>{value === 'photos' ? '每张一件，AI 辅助填写' : '按模板整理，批量检查'}</span>
+            {value === 'photos' ? (
+              <Images size={18} aria-hidden="true" />
+            ) : (
+              <FileSpreadsheet size={18} aria-hidden="true" />
+            )}
+            {value === 'photos' ? '上传照片' : '导入 Excel'}
           </button>
         ))}
       </div>
@@ -155,15 +159,24 @@ export function ImportPage() {
       </Sheet>
       {recent && (
         <Link className="import-resume" to={`/imports/${recent}${supplyQuery}`}>
-          <span>还有上次的审核</span>
+          <span>上次的录入</span>
           <strong>继续上次审核 →</strong>
         </Link>
       )}
       <section className="panel upload-panel">
         {kind === 'excel' && <UploadGuidance kind={kind} capability={capability} />}
-        <h2>{kind === 'photos' ? '选择单品照片' : '上传填好的表格'}</h2>
-        <label className="import-file-picker">
-          <span>{kind === 'photos' ? '添加照片' : '选择 Excel 文件'}</span>
+        <label className="import-file-picker" data-selected={files.length > 0}>
+          {kind === 'photos' ? (
+            <ImagePlus size={28} strokeWidth={1.6} aria-hidden="true" />
+          ) : (
+            <Upload size={26} aria-hidden="true" />
+          )}
+          <strong>
+            {kind === 'photos' ? (files.length ? '继续添加照片' : '添加照片') : '选择 Excel 文件'}
+          </strong>
+          {!files.length && (
+            <span>{kind === 'photos' ? '每张一件，最多 20 张' : '上传填好的 .xlsx 表格'}</span>
+          )}
           <input
             key={kind}
             aria-label={kind === 'photos' ? '上传照片' : '上传 Excel'}
@@ -177,13 +190,11 @@ export function ImportPage() {
             }}
           />
         </label>
-        {kind === 'photos' && <UploadGuidance kind={kind} capability={capability} />}
         {files.length > 0 && (
           <>
-            <p className="import-file-summary">
+            <p className="import-file-summary" role="status">
               已选择 {files.length} {kind === 'photos' ? '张照片' : '个文件'} · 合计{' '}
-              {(files.reduce((total, file) => total + file.size, 0) / 1024 ** 2).toFixed(1)} MB
-              {kind === 'photos' && ' · 可继续添加照片'}
+              {fileSize(files.reduce((total, file) => total + file.size, 0))}
             </p>
             <ul className="import-files">
               {files.map((file) => (
@@ -197,6 +208,7 @@ export function ImportPage() {
             </ul>
           </>
         )}
+        {kind === 'photos' && <UploadGuidance kind={kind} capability={capability} />}
         {(validation || mutation.error) && (
           <p role="alert" className="error">
             {validation || mutation.error?.message}
@@ -209,11 +221,7 @@ export function ImportPage() {
         )}
         <div className="import-upload-submit">
           <p aria-live="polite">
-            {mutation.isPending
-              ? '正在上传，请保持页面打开'
-              : files.length
-                ? `已选 ${files.length} ${kind === 'photos' ? '张照片' : '个表格'}，下一步检查内容`
-                : '先选择文件，再开始检查'}
+            {mutation.isPending ? '正在上传，请保持页面打开' : '检查并确认后才会加入衣橱。'}
           </p>
           <Button
             disabled={

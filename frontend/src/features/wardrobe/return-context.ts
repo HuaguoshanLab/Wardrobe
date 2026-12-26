@@ -15,13 +15,33 @@ export function careReturn(state: unknown) {
   return value && /^\/wardrobe\/care(?:[?#].*)?$/.test(value) ? value : null
 }
 
+export function wardrobeReturn(
+  state: unknown,
+  key: 'wardrobeReturn' | 'selectionReturn' = 'wardrobeReturn',
+) {
+  const value = field(state, key)
+  return value && /^\/wardrobe(?:\?|$)/.test(value) ? value : null
+}
+
+// A detail may itself have been opened from a filtered list, inventory or statistics.
+export function detailOrigin(state: unknown, id: string) {
+  if (field(state, 'garmentReturnId') !== id) return null
+  return {
+    to: `/wardrobe/${id}`,
+    state: (state as { garmentState?: unknown }).garmentState,
+    label: '返回单品详情',
+  }
+}
+
 export function garmentReturn(state: unknown) {
+  const selection = wardrobeReturn(state, 'selectionReturn')
+  if (selection) return { to: selection, label: '返回衣橱' }
   const care = careReturn(state)
-  if (care) return { to: care, label: '返回洗衣与批量管理' }
+  if (care) return { to: care, label: '返回洗衣清单' }
   const seasonal = seasonalReturn(state)
   if (seasonal) return { to: seasonal, label: '返回本轮整理' }
   for (const [key, prefix, label] of [
-    ['usageReturn', '/wardrobe/usage', '返回利用情况'],
+    ['usageReturn', '/wardrobe/usage', '返回穿着统计'],
     ['inventoryReturn', '/wardrobe/inventory', '返回盘点'],
     ['organizationReturn', '/wardrobe/organization', '返回整理清单'],
   ]) {

@@ -193,6 +193,23 @@ export interface paths {
         patch: operations["edit_api_v1_garments__garment_id__patch"];
         trace?: never;
     };
+    "/api/v1/garments/{garment_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Details */
+        post: operations["edit_details_api_v1_garments__garment_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{media_id}": {
         parameters: {
             query?: never;
@@ -2045,6 +2062,15 @@ export interface components {
              */
             request_id: string;
         };
+        /** Envelope[GarmentDetailView] */
+        Envelope_GarmentDetailView_: {
+            data: components["schemas"]["GarmentDetailView"];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
         /** Envelope[GarmentList] */
         Envelope_GarmentList_: {
             data: components["schemas"]["GarmentList"];
@@ -2695,6 +2721,100 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** GarmentDetailView */
+        GarmentDetailView: {
+            /** Category */
+            category?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Color Codes */
+            color_codes?: string[];
+            /** Seasons */
+            seasons?: string[];
+            /** Occasion Codes */
+            occasion_codes?: string[];
+            /** Style Codes */
+            style_codes?: string[];
+            /** Material */
+            material?: string | null;
+            /** Thickness */
+            thickness?: string | null;
+            /** Warmth */
+            warmth?: string | null;
+            /** Custom Tag Ids */
+            custom_tag_ids?: string[];
+            /**
+             * Availability
+             * @default available
+             * @enum {string}
+             */
+            availability: "available" | "unavailable";
+            /**
+             * Display Variant
+             * @default original
+             * @enum {string}
+             */
+            display_variant: "original" | "cutout";
+            lifecycle: components["schemas"]["LifecycleProfile"];
+            /**
+             * Ownership
+             * @enum {string}
+             */
+            ownership: "owned" | "retired";
+            /** Subtype Id */
+            subtype_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Image Asset Id
+             * Format: uuid
+             */
+            image_asset_id: string;
+            /** Is Demo */
+            is_demo: boolean;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Image Url */
+            image_url: string;
+            /** Has Cutout */
+            has_cutout: boolean;
+            manual_decision: components["schemas"]["ManualDecisionView"] | null;
+        };
+        /** GarmentEdit */
+        GarmentEdit: {
+            /** Expected Version */
+            expected_version: number;
+            /** Changes */
+            changes?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Details */
+            details?: {
+                [key: string]: string | null;
+            };
+            /** Subtype Name */
+            subtype_name?: string | null;
+            wear?: components["schemas"]["WearEdit"] | null;
+            decision?: components["schemas"]["ManualDecisionEdit"] | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
         /** GarmentList */
         GarmentList: {
             /** Items */
@@ -3208,6 +3328,33 @@ export interface components {
             city: components["schemas"]["City"] | null;
             /** Version */
             version: number;
+        };
+        /** ManualDecisionEdit */
+        ManualDecisionEdit: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "observe" | "keep" | "pending" | "undecided";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ManualDecisionView */
+        ManualDecisionView: {
+            /** Version */
+            version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "suggested" | "observe" | "pending" | "keep" | "repair" | "done" | "undecided";
+            /** Note */
+            note: string;
         };
         /** ManualItem */
         ManualItem: {
@@ -4497,6 +4644,16 @@ export interface components {
              */
             notes: string;
         };
+        /** WearEdit */
+        WearEdit: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "washing" | "unavailable" | "other" | "repair";
+            /** After Repair */
+            after_repair?: ("good" | "worn" | "damaged") | null;
+        };
         /** WearList */
         WearList: {
             /** Items */
@@ -5317,7 +5474,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Envelope_GarmentView_"];
+                    "application/json": components["schemas"]["Envelope_GarmentDetailView_"];
                 };
             };
             /** @description Not Found */
@@ -5456,6 +5613,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_GarmentView_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    edit_details_api_v1_garments__garment_id__edit_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                garment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GarmentEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_GarmentDetailView_"];
                 };
             };
             /** @description Not Found */

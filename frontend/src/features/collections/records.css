@@ -1,46 +1,41 @@
 @import './calendar.css';
+@import './record-filters.css';
 @import './record-detail.css';
 @import './record-card.css';
 .records-page {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 160px);
+  height: calc(100dvh - var(--page-top) - var(--page-bottom) - var(--nav-height));
   min-height: 380px;
 }
-.records-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 5px;
+.records-page > p[role='status'] {
+  margin: 4px 0;
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--primary);
   background: var(--soft);
-  border-radius: 14px;
-  flex-shrink: 0;
-  max-width: 420px;
-  margin-bottom: 16px;
-}
-.records-tabs button {
-  flex: 1;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
   border-radius: 10px;
-  padding: 10px 24px;
-}
-.records-tabs button[aria-pressed='true'] {
-  color: white;
-  background: var(--primary);
 }
 .records-body {
   overflow-y: auto;
   min-height: 0;
-  padding: 0 4px 24px;
+  padding: 0 2px 24px;
   scrollbar-width: thin;
   overscroll-behavior: contain;
 }
 .record-date-group > h2,
 .record-day-heading h2 {
   font-size: 16px;
-  margin: 16px 0 12px;
+  margin: 10px 0 12px;
+}
+.record-date-group + .record-date-group {
+  margin-top: 24px;
+}
+.record-date-group > h2 > span {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 13px;
 }
 .record-grid {
   display: grid;
@@ -58,16 +53,6 @@
   text-decoration: none;
   color: inherit;
   display: block;
-}
-.record-card-link h3 {
-  margin: 14px 14px 6px;
-  font-size: 14px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.record-card-link > p {
-  margin: 0 14px 12px;
-  font-size: 12px;
 }
 .record-preview-stage {
   background: #f0f1e9;
@@ -116,28 +101,6 @@
   top: 8px;
   left: 8px;
 }
-.record-card-actions {
-  display: flex;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding: 4px 8px;
-  gap: 4px;
-}
-.record-card-actions > button {
-  border: 0;
-  background: transparent;
-  min-height: 44px;
-  min-width: 44px;
-  color: var(--primary);
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-.record-card-actions > button:nth-child(2) {
-  flex: 1;
-}
 .record-notes {
   margin: 0 14px 12px;
   color: var(--muted);
@@ -165,12 +128,23 @@
 .record-skeleton {
   text-align: center;
   padding: 48px 20px;
-  border: 1px dashed var(--border);
-  border-radius: 18px;
-  margin: 16px 0;
+  margin: 16px auto;
+  max-width: 500px;
+}
+.record-empty > svg {
+  box-sizing: content-box;
+  padding: 22px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--primary);
+  margin-bottom: 18px;
+}
+.record-empty .button {
+  margin-top: 18px;
 }
 .record-empty h2 {
-  font-size: 18px;
+  margin: 0 0 8px;
+  font-size: 19px;
 }
 .record-empty p {
   font-size: 14px;
@@ -188,6 +162,12 @@
   border-radius: 14px;
   max-width: 300px;
   margin: 0 auto 20px;
+}
+.record-action-form .record-preview-stage > .record-simulation {
+  display: table;
+  position: static;
+  margin: 6px auto 0;
+  padding: 1px 7px;
 }
 .record-action-form .record-composition img {
   height: 90px;
@@ -220,18 +200,10 @@
 }
 @media (max-width: 760px) {
   .records-page {
-    height: calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height: 280px;
   }
   .records-page h1 {
-    font-size: 26px;
-  }
-  .records-tabs {
-    max-width: none;
-    margin-bottom: 8px;
-  }
-  .records-tabs button {
-    padding-inline: 12px;
+    font-size: 28px;
   }
   .record-grid {
     grid-template-columns: 1fr;
@@ -245,16 +217,6 @@
   }
   .record-composition[data-count='3'] > :first-child img {
     max-height: 248px;
-  }
-  .record-calendar {
-    padding: 12px 8px;
-  }
-  .calendar-days,
-  .calendar-week {
-    gap: 2px;
-  }
-  .calendar-days button {
-    min-height: 46px;
   }
   .record-detail-stage {
     padding: 16px;
@@ -271,28 +233,6 @@
   .record-detail-heading h1 {
     font-size: 22px;
   }
-}
-.record-backfill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--primary);
-  margin: 0 0 8px;
-}
-.record-backfill button {
-  flex-shrink: 0;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-  text-decoration: underline;
-}
-.record-preview-stage > p {
-  padding-top: 20px;
-}
-@media (max-width: 760px) {
   .record-action-form .record-preview-stage {
     max-width: none;
     padding: 10px;

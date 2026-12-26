@@ -1,6 +1,6 @@
 .care-editor {
-  padding: 16px;
-  margin: 16px 0;
+  padding: 0;
+  margin: 10px 0 0;
   scroll-margin-top: 72px;
 }
 .care-controls {
@@ -11,10 +11,13 @@
   display: grid;
   gap: 10px;
 }
-.care-controls legend {
-  font-size: 16px;
-  font-weight: 700;
-  margin-bottom: 12px;
+.care-action-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  font-size: 14px;
+  align-items: center;
+  font-weight: 600;
 }
 .care-controls > p {
   margin: 0;

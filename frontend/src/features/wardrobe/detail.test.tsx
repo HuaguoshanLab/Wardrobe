@@ -46,8 +46,9 @@ const server = setupServer(
       }),
     ),
   ),
+  http.get('/api/v1/garment-subtypes', () => HttpResponse.json(envelope([]))),
   http.get('/api/v1/tags', () => HttpResponse.json(envelope([]))),
-  http.patch('/api/v1/garments/:id', async ({ request }) => {
+  http.post('/api/v1/garments/:id/edit', async ({ request }) => {
     const body = (await request.json()) as (typeof patches)[number]
     patches.push(body)
     return HttpResponse.json(
@@ -82,15 +83,24 @@ function mount(element = <GarmentPage />) {
 it('opens read-only, previews without writes and saves only changed attributes', async () => {
   const user = userEvent.setup()
   mount()
+  await user.click(await screen.findByRole('button', { name: '放大查看图片' }))
   await user.click(await screen.findByRole('button', { name: '去背景' }))
   expect(patches).toHaveLength(0)
   expect(screen.getByRole('button', { name: '设为默认展示图' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: '关闭面板' }))
   await user.click(screen.getByRole('button', { name: '编辑单品信息' }))
   expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled()
+  await user.click(screen.getByText('颜色、场合与风格'))
   await user.click(await screen.findByRole('button', { name: '白色' }))
   await user.click(screen.getByRole('button', { name: '保存修改' }))
   await screen.findByRole('button', { name: '编辑单品信息' })
-  expect(patches).toEqual([{ expected_version: 1, changes: { color_codes: ['white'] } }])
+  expect(patches).toEqual([
+    expect.objectContaining({
+      expected_version: 1,
+      changes: { color_codes: ['white'] },
+      details: {},
+    }),
+  ])
 })
 it('blocks navigation with unsaved edits and keeps the draft until explicit discard', async () => {
   const user = userEvent.setup()
@@ -98,7 +108,7 @@ it('blocks navigation with unsaved edits and keeps the draft until explicit disc
   await user.click(await screen.findByRole('button', { name: '编辑单品信息' }))
   await user.clear(screen.getByLabelText('名称'))
   await user.type(screen.getByLabelText('名称'), '新名字')
-  await user.click(screen.getByRole('link', { name: '返回衣橱' }))
+  await user.click(screen.getByRole('button', { name: '关闭面板' }))
   await user.click(await screen.findByRole('button', { name: '继续编辑' }))
   expect(screen.getByLabelText('名称')).toHaveValue('新名字')
   await user.click(screen.getByRole('button', { name: '取消编辑' }))
@@ -119,7 +129,7 @@ it('retains draft on conflict and explicitly rebases it on the latest version', 
         }),
       ),
     ),
-    http.patch('/api/v1/garments/:id', async ({ request }) => {
+    http.post('/api/v1/garments/:id/edit', async ({ request }) => {
       const body = (await request.json()) as (typeof patches)[number]
       patches.push(body)
       if (body.expected_version === 1) {
@@ -147,7 +157,11 @@ it('retains draft on conflict and explicitly rebases it on the latest version', 
   expect(screen.getByLabelText('名称')).toHaveValue('保留我的名称')
   await user.click(screen.getByRole('button', { name: '保存修改' }))
   await screen.findByRole('button', { name: '编辑单品信息' })
-  expect(patches[1]).toEqual({ expected_version: 2, changes: { name: '保留我的名称' } })
+  expect(patches[1]).toMatchObject({
+    expected_version: 2,
+    changes: { name: '保留我的名称' },
+    details: {},
+  })
 })
 it('submits a new tag with the actual add button', async () => {
   let posted = ''

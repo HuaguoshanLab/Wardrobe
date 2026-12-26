@@ -1,18 +1,31 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
+import { CircleCheck } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
+import { SheetFooter } from '../../../components/ui/sheet'
 import { waitForSheetCleanup } from '../../../components/ui/sheet-history'
 import { actions } from './api'
 import type { CareOperation } from './use-care-operation'
+
+const completed = {
+  mark_washing: '已标为待洗',
+  wash_done: '已恢复可穿',
+  tags_add: '已添加标签',
+  tags_remove: '已移除标签',
+  location_set: '已更新收纳位置',
+  location_clear: '已清空收纳位置',
+}
 
 export function CareResults({
   operation,
   onRetry,
   returnTo,
+  quick,
 }: {
   operation: CareOperation
   onRetry: () => void
   returnTo: string
+  quick?: { finish: () => void; view: (id: string) => void }
 }) {
   const { pending, saved, error } = operation
   const feedback = useRef<HTMLDivElement>(null)
@@ -34,6 +47,7 @@ export function CareResults({
   if (!pending && !saved && !error) return null
   const failed = saved?.result.items.filter((i) => !i.success) ?? []
   const succeeded = saved?.result.items.filter((i) => i.success) ?? []
+  const done = quick && succeeded.length > 0 && !failed.length
   const name = (id: string) => saved?.selected.find((g) => g.id === id)?.name || '未命名单品'
   return (
     <div className="care-feedback" ref={feedback} tabIndex={-1} aria-label="批量操作反馈">
@@ -67,17 +81,28 @@ export function CareResults({
         </section>
       )}
       {!pending && error && <p role="alert">{error.message}</p>}
-      {saved && !pending && (
+      {saved && !pending && !error && (
         <section
-          className="panel care-results"
+          className={quick ? 'care-results quick-results' : 'panel care-results'}
           data-partial={!!failed.length}
           aria-label="批量操作结果"
         >
-          <span className="care-kicker">{failed.length ? '还有单品需要处理' : '本次处理完成'}</span>
-          <h2>{actions[saved.body.items[0].action]}</h2>
-          <p role="status" className="care-result-count">
-            成功 {succeeded.length} 件，未成功 {failed.length} 件
-          </p>
+          {done ? (
+            <p role="status" className="quick-done">
+              <CircleCheck size={22} aria-hidden="true" />
+              {succeeded.length} 件衣服{completed[saved.body.items[0].action]}
+            </p>
+          ) : (
+            <>
+              <span className="care-kicker">
+                {failed.length ? '还有单品需要处理' : '本次处理完成'}
+              </span>
+              <h2>{actions[saved.body.items[0].action]}</h2>
+              <p role="status" className="care-result-count">
+                成功 {succeeded.length} 件，未成功 {failed.length} 件
+              </p>
+            </>
+          )}
           {!!failed.length && (
             <>
               <p>成功项已移出选择。下面的单品保持原样，可查看状态后重新核对。</p>
@@ -86,13 +111,19 @@ export function CareResults({
                   <li key={i.id}>
                     <strong>{name(i.garment_id)}</strong>
                     <span>未成功 · {i.message}</span>
-                    <Link
-                      className="text-link"
-                      to={`/wardrobe/${i.garment_id}/lifecycle`}
-                      state={{ careReturn: returnTo }}
-                    >
-                      查看此单品状态
-                    </Link>
+                    {quick ? (
+                      <button className="text-link" onClick={() => quick.view(i.garment_id)}>
+                        查看此单品状态
+                      </button>
+                    ) : (
+                      <Link
+                        className="text-link"
+                        to={`/wardrobe/${i.garment_id}`}
+                        state={{ careReturn: returnTo }}
+                      >
+                        查看此单品状态
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -114,12 +145,23 @@ export function CareResults({
               </ul>
             </details>
           )}
-          <div className="care-result-footer">
-            <p className="care-help">此处保留当次结果，之后的修改以单品当前资料为准。</p>
-            <Button variant="outline" disabled={operation.busy} onClick={operation.dismiss}>
-              收起结果
-            </Button>
-          </div>
+          {done ? (
+            <SheetFooter>
+              <div className="quick-done-actions">
+                <Button variant="outline" onClick={operation.dismiss}>
+                  继续多选
+                </Button>
+                <Button onClick={quick.finish}>完成</Button>
+              </div>
+            </SheetFooter>
+          ) : (
+            <div className="care-result-footer">
+              <p className="care-help">此处保留当次结果，之后的修改以单品当前资料为准。</p>
+              <Button variant="outline" disabled={operation.busy} onClick={operation.dismiss}>
+                收起结果
+              </Button>
+            </div>
+          )}
         </section>
       )}
     </div>

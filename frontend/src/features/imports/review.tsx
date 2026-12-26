@@ -2,7 +2,7 @@ import { ReviewOverview } from './review-overview'
 import './workflow.css'
 import './review-design.css'
 import { z } from 'zod'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
@@ -50,6 +50,12 @@ function ReviewBatch({ id }: { id: string }) {
     },
     taxonomy.data?.fields ?? {},
   )
+  const outcome = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!confirm.result?.rows.some((row) => row.status === 'version_conflict')) return
+    outcome.current?.focus({ preventScroll: true })
+    outcome.current?.scrollIntoView({ block: 'start' })
+  }, [confirm.result])
   const action = useMutation({
     mutationFn: async ({ row, step }: { row: ImportRow; step: string }) => {
       if (step === 'skip')
@@ -86,6 +92,7 @@ function ReviewBatch({ id }: { id: string }) {
       </section>
     )
   const batch = query.data
+  const multiple = batch.rows.length > 1
   const counts = {
     ready: batch.rows.filter((row) => row.row_status === 'ready').length,
     invalid: batch.rows.filter((row) => row.row_status === 'invalid').length,
@@ -152,7 +159,7 @@ function ReviewBatch({ id }: { id: string }) {
       )}
       {confirm.feedback}
       {confirm.result && (
-        <div className="notice" role="status">
+        <div className="notice import-confirm-result" role="status" tabIndex={-1} ref={outcome}>
           <p>
             本次确认：
             {
@@ -162,6 +169,11 @@ function ReviewBatch({ id }: { id: string }) {
             }{' '}
             件已入库。
           </p>
+          {confirm.recheck.length > 0 && (
+            <Button variant="outline" disabled={busy} onClick={() => confirm.open(confirm.recheck)}>
+              重新核对 {confirm.recheck.length} 件
+            </Button>
+          )}
           {confirm.result.rows
             .filter((row) => ['invalid', 'version_conflict'].includes(row.status))
             .map((row) => (
@@ -216,7 +228,7 @@ function ReviewBatch({ id }: { id: string }) {
           <table className="review-table">
             <thead>
               <tr>
-                <th>选择 / 行号</th>
+                <th>{multiple ? '选择 / 行号' : '行号'}</th>
                 <th>图片</th>
                 <th>单品</th>
                 <th>审核状态</th>
@@ -231,12 +243,15 @@ function ReviewBatch({ id }: { id: string }) {
                   fields={taxonomy.data?.fields ?? {}}
                   selected={selectedRows.some((item) => item.id === row.id)}
                   busy={busy}
-                  onSelect={(checked) =>
-                    setSelected(
-                      checked
-                        ? [...selected, row.id]
-                        : selected.filter((value) => value !== row.id),
-                    )
+                  onSelect={
+                    multiple
+                      ? (checked) =>
+                          setSelected(
+                            checked
+                              ? [...selected, row.id]
+                              : selected.filter((value) => value !== row.id),
+                          )
+                      : undefined
                   }
                   onPreview={() => setPreview(row)}
                   onEdit={() => setEditing(row.id)}
@@ -251,7 +266,7 @@ function ReviewBatch({ id }: { id: string }) {
           </table>
         </div>
       )}
-      {!complete && (
+      {multiple && !complete && (
         <div className="import-confirm-bar">
           <p className="import-selection-status" aria-live="polite">
             {selectedRows.length

@@ -141,7 +141,7 @@ test('usage: actual wear aggregation, explicit anchored generation and current a
   await page.reload()
   await expect(page.getByRole('button', { name: '生成搭配', exact: true })).toBeDisabled()
   await expect(page.getByRole('region', { name: '指定搭配单品' })).toContainText('暂不可穿')
-  await page.getByRole('link', { name: '返回利用情况' }).click()
+  await page.getByRole('link', { name: '返回穿着统计' }).click()
   await expect(card.getByRole('link', { name: '查看可用状态' })).toBeVisible()
   expect(generations).toBe(1)
 })

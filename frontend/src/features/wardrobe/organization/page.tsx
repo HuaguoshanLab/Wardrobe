@@ -1,4 +1,5 @@
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
+import { useToolNavigation } from '../use-tool-navigation'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Plus, ClipboardCheck } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
@@ -12,7 +13,7 @@ import './organization.css'
 import './organization-board.css'
 
 export function OrganizationPage() {
-  const [params, setParams] = useSearchParams()
+  const { params, setParams, wardrobeReturn } = useToolNavigation()
   const tab = params.get('tab') === 'decisions' ? 'decisions' : 'supply'
   const state = Object.hasOwn(decisionFilters, params.get('state') ?? '')
     ? params.get('state')!
@@ -32,7 +33,7 @@ export function OrganizationPage() {
   const items = plans.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <section className="organization-page">
-      <PageHeader title="补充与处理" backTo="/wardrobe" backLabel="返回衣橱" />
+      <PageHeader title="补充与处理" backTo={wardrobeReturn} backLabel="返回衣橱" />
       <div className="organization-intro">
         <p>把需要的补齐，让留下的更合适。</p>
         <Link className="text-link" to="/wardrobe/inventory">

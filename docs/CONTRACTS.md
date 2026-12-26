@@ -141,7 +141,8 @@ P2 Garment 响应不暴露 owner_id/deleted_at，补充 image_url、has_cutout�
 | `GET/POST /tags` | 标签列表/新增 | 同名规范化去重 |
 | `PATCH/DELETE /tags/{id}` | 修改/删除自定义标签 | 不改基础词表代码；历史快照不变 |
 | `GET /garments` | 衣橱列表与筛选 | 默认排除已删除，分页 |
-| `GET/PATCH/DELETE /garments/{id}` | 详情/编辑/删除 | 更新版本检查；删除不清理历史图片 |
+| `GET/PATCH/DELETE /garments/{id}` | 详情、单独调整属性或展示图、删除 | 详情含手动整理决定，更新检查版本，删除保留历史图片 |
+| `POST /garments/{id}/edit` | [单品统一编辑](W1.md) | 普通属性、子类、档案、穿着状态（wear）与手动整理决定（decision）一次保存，完成维修必填维修后状况，校验单品和决定版本，失败整体回滚，按幂等键重试 |
 | `GET /media/{id}` | 应用内媒体访问 | 返回正确内容类型；不泄露磁盘路径 |
 | `GET /imports/template` | 下载固定 Excel 模板 | 明确模板版本和图片插入说明 |
 | `POST /imports/excel` | 上传 `.xlsx` | multipart；返回导入批次和解析 job_id |

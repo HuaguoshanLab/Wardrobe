@@ -1,0 +1,92 @@
+.detail-title button.detail-state,
+.garment-meta button.availability {
+  border: 0;
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
+  font-family: inherit;
+}
+.detail-title button.detail-state {
+  padding: 6px 12px;
+  border-radius: 14px;
+  margin-block: -5px;
+  font-size: 14px;
+}
+.garment-card .wardrobe-detail-link {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: -3px;
+}
+.wardrobe-results .garment-card .wardrobe-detail-link + div {
+  flex: none;
+  padding-top: 0;
+}
+.wardrobe-results .wardrobe-detail-link h3 {
+  margin: 14px 14px 8px;
+}
+@media (max-width: 700px) {
+  .wardrobe-results .wardrobe-detail-link h3 {
+    margin: 9px 9px 8px;
+  }
+}
+@media (max-width: 360px) {
+  .wardrobe-results .wardrobe-detail-link h3 {
+    margin: 7px 7px 8px;
+  }
+}
+.wardrobe-results .garment-meta button.availability {
+  position: relative;
+  z-index: 1;
+  font-size: inherit;
+  background: transparent;
+  color: var(--primary);
+  gap: 3px;
+  padding: 0 4px;
+  margin: -7px -4px;
+  border-radius: 12px;
+  max-width: 100%;
+  text-align: left;
+}
+.wardrobe-results .garment-meta button.availability:not([data-state='available']) {
+  color: #884324;
+}
+.garment-meta button.availability::before,
+.garment-meta button.availability svg {
+  flex-shrink: 0;
+}
+.detail-title button.detail-state:disabled,
+.garment-meta button.availability:disabled {
+  cursor: default;
+}
+@media (hover: hover) {
+  .garment-meta button.availability:hover:not(:disabled),
+  .detail-title button.detail-state:hover:not(:disabled) {
+    background: var(--soft);
+    box-shadow: inset 0 0 0 1px #9eb7a6;
+  }
+}
+@media (max-width: 500px) {
+  .wardrobe-results .garment-meta:has(button) {
+    column-gap: 4px;
+    row-gap: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .wardrobe-results .garment-meta:has(button) {
+    column-gap: 2px;
+  }
+  .wardrobe-results .garment-meta button.availability {
+    padding-inline: 2px;
+    margin-inline: -2px;
+    font-size: 12px;
+    gap: 1px;
+  }
+  .wardrobe-results .garment-meta button.availability::before {
+    display: none;
+  }
+}

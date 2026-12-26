@@ -1,3 +1,18 @@
+.notice.import-confirm-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 12px 16px;
+  scroll-margin-top: calc(48px + env(safe-area-inset-top));
+}
+.import-confirm-result > p:not(:first-child) {
+  flex-basis: 100%;
+}
+.import-confirm-result .button {
+  padding-inline: 12px;
+}
 .import-confirm-intro {
   margin: 0 0 16px;
   color: var(--muted);

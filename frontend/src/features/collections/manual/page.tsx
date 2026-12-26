@@ -16,19 +16,30 @@ export function ManualPage() {
   const [params] = useSearchParams()
   const parent = params.get('from') || ''
   const date = params.get('date') || ''
-  return <ManualEditor key={parent} parent={parent} date={isPastDay(date) ? date : ''} />
+  return (
+    <ManualEditor key={`${parent}:${date}`} parent={parent} date={isPastDay(date) ? date : ''} />
+  )
 }
 function ManualEditor({ parent, date }: { parent: string; date: string }) {
   const state = useLocation().state as { manualReturn?: unknown } | null
   const returnTo =
     typeof state?.manualReturn === 'string' &&
-    /^\/(collections|wardrobe)(?:\?|$)/.test(state.manualReturn)
+    (/^\/(?:outfits\/[a-f0-9-]{36})?$/.test(state.manualReturn) ||
+      /^\/(collections|wardrobe)(?:\?|$)/.test(state.manualReturn))
       ? state.manualReturn
       : '/collections'
   const m = useManual(parent, date)
   const [picker, setPicker] = useState(false)
   const pickerButton = useRef<HTMLButtonElement>(null)
   const { draft: d, setDraft } = m
+  const [initialDraft] = useState(d)
+  const dateConflict =
+    date &&
+    !parent &&
+    !m.pending &&
+    initialDraft.mode === d.mode &&
+    initialDraft.date === d.date &&
+    (d.mode !== 'wear' || d.date !== date)
   const unavailable = d.items.filter((i) => i.availability === 'unavailable')
   const invalid = d.items.some((i) => i.issue || i.version < 1)
   const allowed =
@@ -71,10 +82,18 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
         <ManualSaved result={m.result} returnTo={returnTo} />
       ) : (
         <>
-          <div className="manual-intro">
-            <p>自己选衣，自在搭配。</p>
-            <span>草稿自动保留</span>
-          </div>
+          {dateConflict && (
+            <div className="manual-draft-notice">
+              <span>已保留上次的草稿</span>
+              <Button
+                variant="outline"
+                disabled={m.busy}
+                onClick={() => setDraft((v) => ({ ...v, mode: 'wear', date, acknowledged: false }))}
+              >
+                改记 {date}
+              </Button>
+            </div>
+          )}
           {parent && <p className="notice">本次保存为新搭配，原收藏和穿着记录保持不变。</p>}
           {!m.ready && <p role="status">正在读取原搭配…</p>}
           {m.error && (

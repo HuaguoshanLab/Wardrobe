@@ -1,4 +1,4 @@
-import { careReturn, seasonalReturn } from './return-context'
+import { careReturn, detailOrigin, seasonalReturn, wardrobeReturn } from './return-context'
 import { useEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,6 +27,8 @@ import { ExitImpactView } from './organization/exit-impact'
 export function LifecyclePage() {
   const { id = '' } = useParams()
   const returnState = useLocation().state
+  const origin = detailOrigin(returnState, id)
+  const selection = wardrobeReturn(returnState, 'selectionReturn')
   const client = useQueryClient()
   const actionFocus = useRef<HTMLElement | null>(null)
   const subtypeFocus = useRef<HTMLElement | null>(null)
@@ -123,16 +125,25 @@ export function LifecyclePage() {
   return (
     <section className="lifecycle-page">
       <PageHeader
-        title="单品生命周期"
-        backTo={careReturn(returnState) ?? seasonalReturn(returnState) ?? `/wardrobe/${id}`}
-        backLabel={
-          careReturn(returnState)
-            ? '返回洗衣与批量管理'
-            : seasonalReturn(returnState)
-              ? '返回本轮整理'
-              : '返回单品'
+        title="单品档案与记录"
+        backInHistory={!!origin}
+        backTo={
+          origin?.to ??
+          selection ??
+          careReturn(returnState) ??
+          seasonalReturn(returnState) ??
+          `/wardrobe/${id}`
         }
-        backState={returnState}
+        backLabel={
+          selection
+            ? '返回衣橱'
+            : careReturn(returnState)
+              ? '返回洗衣清单'
+              : seasonalReturn(returnState)
+                ? '返回本轮整理'
+                : '返回单品'
+        }
+        backState={origin ? origin.state : returnState}
       />
       {!item ? (
         <p role={query.error ? 'alert' : 'status'}>

@@ -34,7 +34,7 @@
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 8px;
+  padding-block: 6px;
 }
 .wardrobe-active-filters button {
   display: inline-flex;
@@ -54,11 +54,6 @@
   justify-content: center;
   padding: 24px 0 8px;
   font-size: 12px;
-}
-.wardrobe-results .availability.available {
-  background: transparent;
-  padding-left: 0;
-  color: var(--muted);
 }
 .garment-image-fallback {
   display: flex;

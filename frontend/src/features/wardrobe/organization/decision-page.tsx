@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../../components/ui/button'
 import { PageHeader } from '../../../components/ui/page-header'
 import { Sheet } from '../../../components/ui/sheet'
+import { waitForSheetCleanup } from '../../../components/ui/sheet-history'
 import { OperationNotice } from '../../../components/ui/operation-notice'
 import { useOperation } from '../../../lib/use-operation'
 import { getGarment, type Garment } from '../api'
+import { detailOrigin } from '../return-context'
 import { getDecisions, type Candidate } from './api'
 import { DraftGuard } from './draft-guard'
 import { ProcessForm } from './process-form'
@@ -16,6 +18,7 @@ import './organization.css'
 
 export function DecisionPage() {
   const { id = '' } = useParams()
+  const origin = detailOrigin(useLocation().state, id)
   const [params] = useSearchParams()
   const key = params.get('reason') ?? 'manual'
   const garment = useQuery({ queryKey: ['garment', id], queryFn: () => getGarment(id) })
@@ -28,9 +31,11 @@ export function DecisionPage() {
     return (
       <section className="organization-page">
         <PageHeader
-          backLabel="返回整理清单"
+          backLabel={origin?.label ?? '返回整理清单'}
+          backInHistory={!!origin}
           title="整理这件衣服"
-          backTo="/wardrobe/organization?tab=decisions"
+          backTo={origin?.to ?? '/wardrobe/organization?tab=decisions'}
+          backState={origin?.state}
         />
         <p role={error ? 'alert' : 'status'}>{error?.message ?? '正在读取单品与决定…'}</p>
         {error && (
@@ -65,11 +70,14 @@ function DecisionEditor({
   reasonKey: string
 }) {
   const navigate = useNavigate()
+  const origin = detailOrigin(useLocation().state, item.id)
   const [params] = useSearchParams()
   const filter = Object.hasOwn(decisionFilters, params.get('state') ?? '')
     ? params.get('state')!
     : 'active'
-  const returnTo = `/wardrobe/organization?tab=decisions&state=${filter}`
+  const returnTo = origin?.to ?? `/wardrobe/organization?tab=decisions&state=${filter}`
+  const returnState = origin?.state
+  const fromDetail = !!origin
   const [saved, setSaved] = useState(false)
   const operation = useOperation(`organization-decision.${item.id}.${reasonKey}`, () => {
     setDirty(false)
@@ -107,25 +115,42 @@ function DecisionEditor({
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   useEffect(() => {
-    if (saved) navigate(returnTo, { replace: true })
-  }, [saved, navigate, returnTo])
+    if (!saved) return
+    let active = true
+    void waitForSheetCleanup().then(() => {
+      if (!active) return
+      if (fromDetail && history.state?.idx) void navigate(-1)
+      else void navigate(returnTo, { replace: true, state: returnState })
+    })
+    return () => {
+      active = false
+    }
+  }, [saved, navigate, returnTo, returnState, fromDetail])
   const unavailable = item.is_demo || item.ownership === 'retired'
   return (
     <section className="organization-page">
-      <PageHeader title="整理这件衣服" backTo={returnTo} backLabel="返回观察与处理" />
+      <PageHeader
+        title="整理这件衣服"
+        backTo={returnTo}
+        backLabel={origin?.label ?? '返回观察与处理'}
+        backInHistory={fromDetail}
+        backState={returnState}
+      />
       <article className="organization-card organization-item">
         <img src={item.image_url} alt="" />
         <div>
           <h2>{item.name ?? '未命名单品'}</h2>
-          <Link
-            className="text-link"
-            to={`/wardrobe/${item.id}`}
-            state={{
-              organizationReturn: `/wardrobe/organization/garments/${item.id}?${new URLSearchParams({ reason: reasonKey, state: filter })}`,
-            }}
-          >
-            查看单品资料
-          </Link>
+          {!origin && (
+            <Link
+              className="text-link"
+              to={`/wardrobe/${item.id}`}
+              state={{
+                organizationReturn: `/wardrobe/organization/garments/${item.id}?${new URLSearchParams({ reason: reasonKey, state: filter })}`,
+              }}
+            >
+              查看单品资料
+            </Link>
+          )}
         </div>
       </article>
       <div className="organization-evidence">
@@ -136,7 +161,7 @@ function DecisionEditor({
         <p className="notice">
           {item.is_demo
             ? '示例单品不参与实际整理。'
-            : '这件衣服已归档，整理决定仅供查看；误退出可到生命周期撤销。'}
+            : '这件衣服已归档，整理决定仅供查看；误退出可在单品详情撤销。'}
         </p>
       )}
       {candidate && !candidate.current && reasonKey !== 'manual' && (
@@ -217,9 +242,7 @@ function DecisionEditor({
       </form>
       <section className="organization-card organization-process-entry">
         <h3>已经确定实际处理方式？</h3>
-        <p className="muted">
-          维修 / 改衣会记录生命周期；转赠、出售、回收和丢弃需要先核对全部季节影响，再单独确认。
-        </p>
+        <p className="muted">维修后仍在衣橱中。退出前需核对季节影响并单独确认。</p>
         <Button
           variant="outline"
           disabled={operation.busy || unavailable || dirty}

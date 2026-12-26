@@ -34,8 +34,10 @@ export function useCareDraft(defaultAction: CareAction = 'wash_done') {
       localStorage.setItem('wardrobe.care.draft', JSON.stringify(next))
       set(next)
       setStorageError('')
+      return true
     } catch {
       setStorageError('浏览器无法保存草稿，请释放存储空间后重试。')
+      return false
     }
   }
   function toggle(item: Garment) {

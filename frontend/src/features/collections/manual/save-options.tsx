@@ -18,18 +18,12 @@ export function ManualSaveOptions({
   return (
     <aside className="manual-options">
       <fieldset disabled={disabled}>
-        <legend>如何留下这套搭配</legend>
+        <legend>保存方式</legend>
         <div className="manual-mode-options">
           {(
             [
-              ['save', '保存搭配', '留着以后穿，不计入穿着日历', Bookmark, '保存搭配，留着以后穿'],
-              [
-                'wear',
-                '记录穿着',
-                '记下今天或过去实际穿过的组合',
-                CalendarDays,
-                '直接记录实际穿着',
-              ],
+              ['save', '保存搭配', '只存入历史', Bookmark, '保存搭配，留着以后穿'],
+              ['wear', '记录穿着', '记入穿着日历', CalendarDays, '直接记录实际穿着'],
             ] as const
           ).map(([mode, title, description, Icon, label]) => (
             <label key={mode} className="manual-mode" data-selected={d.mode === mode}>

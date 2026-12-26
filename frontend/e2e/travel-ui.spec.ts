@@ -1,5 +1,56 @@
 import { test, expect } from '@playwright/test'
 import { travelFixture } from './travel-fixture'
+
+for (const retry of [false, true]) {
+  test(`删除旅行计划后列表、地址和返回记录一致${retry ? '（重发原操作）' : ''}`, async ({
+    page,
+    request,
+  }) => {
+    const { id, plan, errors, writes } = await travelFixture(page, request)
+    const keys: string[] = []
+    let deleted = false
+    let readsAfterDelete = 0
+    const response = (data: unknown) => ({ json: { data, request_id: id } })
+    await page.route('**/api/v1/travel-plans?*', (route) =>
+      route.fulfill(response(deleted ? [] : [plan])),
+    )
+    await page.route(`**/api/v1/travel-plans/${id}`, (route) => {
+      const req = route.request()
+      if (req.method() !== 'DELETE') {
+        if (deleted && req.method() === 'GET') readsAfterDelete++
+        return route.fallback()
+      }
+      keys.push(req.headers()['idempotency-key'])
+      if (retry && keys.length === 1) return route.abort('failed')
+      deleted = true
+      return route.fulfill(response(plan))
+    })
+    await page.goto('/collections/travel')
+    await page.getByRole('link', { name: new RegExp(plan.draft.name) }).click()
+    await page.getByRole('button', { name: '删除计划', exact: true }).click()
+    await page.getByRole('button', { name: '确认删除计划' }).click()
+    if (retry) {
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+      await page.reload()
+      await page.getByRole('button', { name: '重发原操作' }).click()
+    }
+    await expect(page.getByText('还没有旅行计划，先新建一个吧。')).toBeVisible()
+    await expect(page).toHaveURL('/collections/travel')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await page.evaluate(() => history.state?.__wardrobeSheet)).toBeUndefined()
+    await page.reload()
+    await expect(page.getByRole('button', { name: '新建旅行计划' })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL('/collections/travel')
+    expect(readsAfterDelete).toBe(0)
+    expect(keys).toHaveLength(retry ? 2 : 1)
+    expect(keys[0]).toBeTruthy()
+    expect(new Set(keys).size).toBe(1)
+    expect(writes()).toBe(0)
+    expect(errors).toEqual([])
+  })
+}
+
 for (const [width, height] of [
   [320, 568],
   [375, 667],

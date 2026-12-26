@@ -59,6 +59,7 @@ export function LifecycleForm({
   busy,
   onSave,
   onAddSubtype,
+  compact = false,
   submitDisabled = false,
 }: {
   draft: LifeDraft
@@ -67,8 +68,18 @@ export function LifecycleForm({
   busy: boolean
   onSave: () => void
   submitDisabled?: boolean
-  onAddSubtype: () => void
+  onAddSubtype?: () => void
+  compact?: boolean
 }) {
+  const submitLabels: Partial<Record<LifecycleAction, string>> = {
+    retire: '确认退出衣橱',
+    restore: '确认撤销退出',
+    ...(compact && {
+      repair_start: '确认开始维修',
+      repair_complete: '确认完成维修',
+      storage: '保存位置',
+    }),
+  }
   const set = (key: string, value: string | null) =>
     setDraft({ ...draft, changes: { ...draft.changes, [key]: value } })
   const select = (key: keyof typeof labels, title: string) => (
@@ -139,7 +150,7 @@ export function LifecycleForm({
   return (
     <form
       id="lifecycle-form"
-      className="lifecycle-form"
+      className={compact ? 'lifecycle-form is-compact' : 'lifecycle-form'}
       onSubmit={(e) => {
         e.preventDefault()
         onSave()
@@ -198,9 +209,11 @@ export function LifecycleForm({
                   ))}
               </select>
             </label>
-            <Button variant="outline" className="lifecycle-add-subtype" onClick={onAddSubtype}>
-              新增子类
-            </Button>
+            {onAddSubtype && (
+              <Button variant="outline" className="lifecycle-add-subtype" onClick={onAddSubtype}>
+                新增子类
+              </Button>
+            )}
             <LocationInput
               label="收纳位置"
               value={draft.changes.location ?? ''}
@@ -233,7 +246,7 @@ export function LifecycleForm({
               disabled={busy}
               onChange={(value) => set('location', value || null)}
             />
-            <p className="muted">收纳或取出不会清除待洗、维修等不可用原因。</p>
+            {!compact && <p className="muted">收纳或取出不会清除待洗、维修等不可用原因。</p>}
           </>
         )}
         {draft.action === 'decision' && (
@@ -269,43 +282,45 @@ export function LifecycleForm({
             追加原记录的日期或原因更正，原记录仍保留，不改变当前状态。状态操作错误请执行对应动作；误退出请使用“撤销退出”。
           </p>
         )}
-        <details
-          className="lifecycle-record-fields"
-          onInvalid={(event) => {
-            event.currentTarget.open = true
-          }}
-          open={['correct', 'restore', 'retire'].includes(draft.action) ? true : undefined}
-        >
-          <summary>
-            {['correct', 'restore', 'retire'].includes(draft.action)
-              ? '日期与说明'
-              : `记录日期 ${draft.occurred_on} · 可补充说明`}
-          </summary>
-          <label>
-            {draft.action === 'correct' ? '更正后的发生日期' : '本次发生日期'}
-            <input
-              required
-              type="date"
-              max={today()}
-              value={draft.occurred_on}
-              onChange={(e) => setDraft({ ...draft, occurred_on: e.target.value })}
-            />
-          </label>
-          <label>
-            {draft.action === 'correct' ? '更正说明' : '本次说明'}
-            <textarea
-              required={['correct', 'restore'].includes(draft.action)}
-              maxLength={500}
-              placeholder={
-                ['correct', 'restore'].includes(draft.action)
-                  ? '请说明这次更正的原因'
-                  : '选填，例如：换季收进防尘袋'
-              }
-              value={draft.reason}
-              onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
-            />
-          </label>
-        </details>
+        {(!compact || draft.action.startsWith('repair_')) && (
+          <details
+            className="lifecycle-record-fields"
+            onInvalid={(event) => {
+              event.currentTarget.open = true
+            }}
+            open={['correct', 'restore', 'retire'].includes(draft.action) ? true : undefined}
+          >
+            <summary>
+              {['correct', 'restore', 'retire'].includes(draft.action)
+                ? '日期与说明'
+                : `记录日期 ${draft.occurred_on} · 可补充说明`}
+            </summary>
+            <label>
+              {draft.action === 'correct' ? '更正后的发生日期' : '本次发生日期'}
+              <input
+                required
+                type="date"
+                max={today()}
+                value={draft.occurred_on}
+                onChange={(e) => setDraft({ ...draft, occurred_on: e.target.value })}
+              />
+            </label>
+            <label>
+              {draft.action === 'correct' ? '更正说明' : '本次说明'}
+              <textarea
+                required={['correct', 'restore'].includes(draft.action)}
+                maxLength={500}
+                placeholder={
+                  ['correct', 'restore'].includes(draft.action)
+                    ? '请说明这次更正的原因'
+                    : '选填，例如：换季收进防尘袋'
+                }
+                value={draft.reason}
+                onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
+              />
+            </label>
+          </details>
+        )}
       </fieldset>
       <SheetFooter>
         <Button
@@ -314,13 +329,7 @@ export function LifecycleForm({
           disabled={busy || submitDisabled}
           className={draft.action === 'retire' ? 'button-danger' : ''}
         >
-          {busy
-            ? '正在处理…'
-            : draft.action === 'retire'
-              ? '确认退出衣橱'
-              : draft.action === 'restore'
-                ? '确认撤销退出'
-                : '保存记录'}
+          {busy ? '正在处理…' : (submitLabels[draft.action] ?? '保存记录')}
         </Button>
       </SheetFooter>
     </form>

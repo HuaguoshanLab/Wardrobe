@@ -3,10 +3,11 @@ import { OutfitExplanation, formatTemperature } from './explanation'
 import { OutfitsPanel } from './panel'
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Check, Sparkles, Shirt, ListChecks, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { Check, ListChecks, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import type { OutfitController } from './use-outfits'
 import { Sheet } from '../../components/ui/sheet'
+import { OutfitStart } from './start'
 import { LookbookPiece } from './lookbook-piece'
 import './lookbook-stage.css'
 import { OutfitStatus } from './task-status'
@@ -49,25 +50,7 @@ export function OutfitLookbook({
           正在打开你的搭配…
         </div>
       ) : !revision ? (
-        <section className="lookbook-empty">
-          <div className="empty-hanger">
-            <Shirt size={72} strokeWidth={1} aria-hidden="true" />
-          </div>
-          <span className="eyebrow">A LITTLE INSPIRATION</span>
-          <h2>今天，从喜欢的衣服开始</h2>
-          <p>
-            {c.active
-              ? '搭配准备中，完成后会出现在这里。'
-              : '用衣橱里的单品，搭一套适合今天的穿着。'}
-          </p>
-          <Link to={preparePath} className="button button-primary">
-            <Sparkles size={18} aria-hidden="true" />
-            准备搭配
-          </Link>
-          <Link to="/wardrobe" className="text-link">
-            先看看我的衣橱
-          </Link>
-        </section>
+        <OutfitStart preparePath={preparePath} controller={c} />
       ) : (
         <>
           <div className="lookbook-toolbar">
@@ -83,23 +66,18 @@ export function OutfitLookbook({
                 </button>
               ))}
             </div>
-            <span className="lookbook-count">
-              {number} / {revisions.length}
-            </span>
           </div>
           <article className="lookbook" aria-label={`方案 ${number}`}>
             <div className="lookbook-meta">
-              <span>
-                <strong className="lookbook-selection">{selected ? '当前选用' : '方案预览'}</strong>
-              </span>
-              <span>
+              <strong className="lookbook-selection">{selected ? '当前选用' : '方案预览'}</strong>
+              <span className="lookbook-date">
                 保存于{' '}
                 {new Date(revision.created_at).toLocaleDateString('zh-CN', {
                   timeZone: 'Asia/Shanghai',
                 })}
               </span>
               {revision.source === 'manual' && <span className="badge">手动搭配</span>}
-              {revision.provider_mode === 'fake' && <span className="badge">Fake 模拟</span>}
+              {revision.provider_mode === 'fake' && <span className="badge">模拟搭配</span>}
             </div>
             <div
               className={`lookbook-board ${pieces.length === 1 ? 'single-piece' : ''}`}
@@ -169,11 +147,17 @@ export function OutfitLookbook({
                     <Sheet
                       title="搭配说明"
                       trigger={
-                        <button className="stage-detail-button">
+                        <button
+                          className="stage-detail-button"
+                          aria-label="搭配说明"
+                          aria-describedby={
+                            revision.unmet_requirements.length > 0 ? 'stage-reminders' : undefined
+                          }
+                        >
                           <ListChecks size={21} aria-hidden="true" />
                           <span>搭配说明</span>
                           {revision.unmet_requirements.length > 0 && (
-                            <span className="stage-reminders">
+                            <span id="stage-reminders" className="stage-reminders">
                               {revision.unmet_requirements.length} 项提醒
                             </span>
                           )}
@@ -230,7 +214,8 @@ export function OutfitLookbook({
             <RotationEvidence revision={revision} />
             <div className="stage-feedback" ref={setFeedbackContainer} />
             <p className="stage-hint">
-              {revisions.length > 1 ? '左右滑动浏览 · ' : ''}轻触单品查看
+              {revisions.length > 1 && <span className="stage-swipe-hint">左右滑动浏览 · </span>}
+              点开单品查看详情
             </p>
             {suggestions.length > 0 && (
               <div className="lookbook-suggestions">

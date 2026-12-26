@@ -61,6 +61,7 @@ const session = (): OutfitSession => ({
   removed_lock_ids: [],
 })
 const server = setupServer(
+  http.get('/api/v1/garments', () => HttpResponse.json(envelope({ items: [], next_cursor: null }))),
   http.get('/api/v1/taxonomies', () => HttpResponse.json(envelope({ version: 1, fields: {} }))),
   http.get('/api/v1/outfit-sessions/current', () => HttpResponse.json(envelope(session()))),
   http.patch('/api/v1/outfit-sessions/:id', async ({ request }) => {
@@ -118,6 +119,31 @@ it('empty sessions provide a real preparation link and do not generate automatic
     'href',
     '/outfits/prepare',
   )
+  expect(screen.getByRole('link', { name: '录入衣服' })).toHaveAttribute('href', '/imports')
+  expect(screen.queryByRole('link', { name: '手动搭配' })).not.toBeInTheDocument()
+  expect(patches).toEqual([])
+})
+
+it('does not infer an empty wardrobe from a failed read and retries without a write', async () => {
+  let attempts = 0
+  server.use(
+    http.get('/api/v1/outfit-sessions/current', () => HttpResponse.json(envelope(null))),
+    http.get('/api/v1/garments', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      expect(params.get('location_mode')).toBe('all')
+      expect(params.get('availability')).toBe('available')
+      attempts += 1
+      return attempts === 1
+        ? HttpResponse.error()
+        : HttpResponse.json(envelope({ items: [], next_cursor: null }))
+    }),
+  )
+  mount()
+  expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法读取可穿单品')
+  expect(screen.queryByRole('link', { name: '录入衣服' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '重新读取' }))
+  expect(await screen.findByRole('link', { name: '录入衣服' })).toBeVisible()
+  expect(attempts).toBe(2)
   expect(patches).toEqual([])
 })
 

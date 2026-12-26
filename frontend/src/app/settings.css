@@ -3,18 +3,15 @@
   max-width: 900px;
   margin: 0 auto;
 }
-.settings-menu {
-  border-top: 1px solid var(--border);
-}
 .settings-menu-row {
   display: flex;
   align-items: center;
   gap: 18px;
   min-height: 88px;
-  padding: 18px 12px;
+  padding: 20px;
   border-bottom: 1px solid var(--border);
   color: var(--foreground);
-  font-size: 17px;
+  outline-offset: -4px;
   font-weight: 500;
   transition: background 150ms;
 }
@@ -32,8 +29,7 @@
   width: 48px;
   height: 48px;
   flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: 15px;
   background: var(--soft);
   color: var(--primary);
 }
@@ -43,13 +39,9 @@
 .settings-content :where(input, button, select, textarea, a, summary) {
   scroll-margin-top: 100px;
 }
-@media (max-width: 760px) {
-  .settings-menu-row {
-    padding: 16px 4px;
-    min-height: 84px;
-    gap: 16px;
-    font-size: 16px;
-  }
+.settings-group:last-child .settings-menu-icon {
+  color: #815e36;
+  background: #f7eee2;
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-menu-row {
@@ -64,16 +56,14 @@
   font-size: 13px;
   color: var(--muted);
   font-weight: 500;
-  margin: 0 0 12px 12px;
+  margin: 0 0 10px 4px;
 }
 .settings-menu {
   border: 1px solid var(--border);
   border-radius: 18px;
-  background: white;
+  background: var(--surface);
   overflow: hidden;
-}
-.settings-menu-row {
-  padding: 20px;
+  box-shadow: var(--shadow);
 }
 .settings-menu-row:last-child {
   border-bottom: 0;
@@ -246,7 +236,8 @@
 }
 @media (max-width: 760px) {
   .settings-menu-row {
-    padding: 18px 14px;
+    padding: 16px 14px;
+    min-height: 84px;
     gap: 12px;
   }
   .settings-menu-icon {
@@ -276,14 +267,6 @@
   align-items: center;
   gap: 12px;
   padding: 16px 0;
-  line-height: 1.7;
-}
-.settings-page .page-heading {
-  display: block;
-}
-.settings-page .page-heading > p {
-  margin: 10px 0 0;
-  font-size: 14px;
   line-height: 1.7;
 }
 .preference-editor :where(input, select, textarea) {

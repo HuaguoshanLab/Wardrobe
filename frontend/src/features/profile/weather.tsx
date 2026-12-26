@@ -22,17 +22,11 @@ export function WeatherPanel({ city, draftKey }: { city: City | null; draftKey?:
   return (
     <section className="panel profile-panel weather-panel">
       <span className="eyebrow">TODAY'S WEATHER</span>
-      <h2>
-        <MapPin size={20} aria-hidden="true" />
-        {city?.name ?? '选择你的城市'}
-      </h2>
-      {!city && <p>在设置中保存城市，天气会显示在这里。</p>}
-      {!city?.id && (
-        <p className="notice">
-          {city
-            ? '手填城市没有已核验坐标。可在设置中搜索和风城市，或在下方手动填写天气。'
-            : '未选择城市也可以手动填写天气。'}
-        </p>
+      {city && (
+        <h2>
+          <MapPin size={20} aria-hidden="true" />
+          {city.name}
+        </h2>
       )}
       {query.isFetching && <p role="status">正在查询天气…</p>}
       {query.error && (
@@ -98,6 +92,11 @@ export function WeatherPanel({ city, draftKey }: { city: City | null; draftKey?:
       </div>
       {query.data && <p className="weather-credit">和风天气 · 今日实况与预报</p>}
       <div className="actions weather-actions">
+        {!city?.id && (
+          <span className="muted">
+            {city ? '手填城市无法自动获取天气' : '选择和风城市可自动获取天气'}
+          </span>
+        )}
         <Link
           to={`/settings/location?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
           state={{ conditionsDraftKey: draftKey, conditionsDraftCity: city }}

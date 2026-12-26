@@ -11,6 +11,7 @@ import {
 import { Button } from '../../components/ui/button'
 import type { Garment } from './api'
 import { GarmentImage } from './image'
+import { garmentSummary } from './garment-summary'
 import { labels, type LifecycleAction, type Subtype } from './lifecycle-api'
 
 export function LifecycleOverview({
@@ -28,15 +29,15 @@ export function LifecycleOverview({
 }) {
   const p = item.lifecycle
   const retired = item.ownership === 'retired'
-  const available = labels.availability[item.availability]
-  const reason = p.unavailable_reason ? labels.unavailable_reason[p.unavailable_reason] : ''
+  const { status } = garmentSummary(item)
+  const reason = p.unavailable_reason && labels.unavailable_reason[p.unavailable_reason]
   const subtype = subtypes?.find((s) => s.id === item.subtype_id)?.name
   const actions = [
     {
       action: 'availability',
       title: '可穿状态',
-      value: reason || available,
-      hint: '可穿 / 待洗 / 暂不可用',
+      value: status,
+      hint: '调整状态和原因',
       icon: Shirt,
     },
     {
@@ -72,13 +73,12 @@ export function LifecycleOverview({
             className="lifecycle-photo"
           />
           <div className="lifecycle-heading-copy">
-            <span className="eyebrow">{retired ? '已归档的单品' : '陪伴你的每一件'}</span>
             <h2>{item.name || '我的单品'}</h2>
             <div className="lifecycle-badges">
               <span
                 className={`lifecycle-badge ${retired || item.availability === 'unavailable' ? 'is-muted' : ''}`}
               >
-                {retired ? '已退出衣橱' : reason ? `${available} · ${reason}` : available}
+                {status}
               </span>
               {!retired && <span>{labels.storage[p.storage]}</span>}
             </div>
@@ -110,7 +110,6 @@ export function LifecycleOverview({
         <section className="lifecycle-section" aria-labelledby="lifecycle-manage-title">
           <div className="lifecycle-section-heading">
             <h2 id="lifecycle-manage-title">日常管理</h2>
-            <span>按需要更新</span>
           </div>
           <div className="lifecycle-action-grid">
             {actions.map(({ action, title, value, hint, icon: Icon }) => (
@@ -198,7 +197,7 @@ export function LifecycleOverview({
               <div>
                 <dt>可用状态</dt>
                 <dd>
-                  {available}
+                  {labels.availability[item.availability]}
                   {reason && ` · ${reason}`}（已退出，不参与搭配）
                 </dd>
               </div>

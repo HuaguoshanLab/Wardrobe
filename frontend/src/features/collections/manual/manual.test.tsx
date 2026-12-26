@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { ManualPage } from './page'
+import { prepareManualSelection } from './from-wardrobe'
 import { emptyDraft, pick, type ManualInput } from './state'
 import { today } from '../api'
 import { garmentSchema } from '../../wardrobe/api'
@@ -132,6 +133,77 @@ function seed(unavailable = false) {
     JSON.stringify({ ...emptyDraft(), items: [pick(item(1, !unavailable))] }),
   )
 }
+
+it('衣橱追加前核对原草稿，其他页面的修改与待确认请求都不能被覆盖', () => {
+  seed()
+  const key = 'wardrobe.manual.new.draft'
+  const choice = prepareManualSelection([item(1), item(2)])
+  expect(choice?.merge).toBeDefined()
+  const changed = JSON.stringify({ ...emptyDraft(), mode: 'wear', notes: '刚补的备注' })
+  localStorage.setItem(key, changed)
+  expect(choice?.merge?.()?.message).toContain('其他页面更新')
+  expect(localStorage.getItem(key)).toBe(changed)
+  const pending = JSON.stringify({ key: 'waiting', body: {} })
+  localStorage.setItem('wardrobe.manual.new.pending', pending)
+  const blocked = prepareManualSelection([item(3)])
+  expect(blocked?.message).toContain('保存的结果还未确认')
+  expect(blocked?.merge).toBeUndefined()
+  expect(localStorage.getItem(key)).toBe(changed)
+  expect(localStorage.getItem('wardrobe.manual.new.pending')).toBe(pending)
+  expect(writes).toEqual([])
+})
+
+it('重复单品不占名额，加入衣服后重置穿着确认，超过上限不截断原搭配', () => {
+  const key = 'wardrobe.manual.new.draft'
+  const items = Array.from({ length: 19 }, (_, n) => pick(item(n + 1)))
+  localStorage.setItem(
+    key,
+    JSON.stringify({ ...emptyDraft(), items, mode: 'wear', acknowledged: true }),
+  )
+  const choice = prepareManualSelection([item(1), item(20, false)])
+  expect(choice?.merge?.()).toBeNull()
+  const saved = localStorage.getItem(key)!
+  expect(JSON.parse(saved)).toMatchObject({
+    items: [...items, pick(item(20, false))],
+    acknowledged: false,
+  })
+  expect(prepareManualSelection([item(21)])?.message).toContain('超过 20 件')
+  expect(localStorage.getItem(key)).toBe(saved)
+  expect(writes).toEqual([])
+})
+
+it('只查看选衣页不会留下空草稿，记穿着带入指定日期', () => {
+  const editor = mount()
+  expect(screen.getByLabelText('保存搭配，留着以后穿')).toBeChecked()
+  editor.unmount()
+  expect(localStorage.getItem('wardrobe.manual.new.draft')).toBeNull()
+  mount('/collections/manual?date=2025-11-05')
+  expect(screen.getByLabelText('直接记录实际穿着')).toBeChecked()
+  expect(screen.getByLabelText('实际穿着日期')).toHaveValue('2025-11-05')
+  expect(writes).toEqual([])
+})
+
+it('改记日期需明确选择，保留原草稿的衣物和备注，重新核对不可用衣物', async () => {
+  const user = userEvent.setup()
+  const draft = {
+    ...emptyDraft(),
+    items: [pick(item(2, false))],
+    mode: 'wear',
+    date: '2025-11-03',
+    notes: '下午散步',
+    acknowledged: true,
+  }
+  localStorage.setItem('wardrobe.manual.new.draft', JSON.stringify(draft))
+  mount('/collections/manual?date=2025-11-05')
+  expect(screen.getByLabelText('实际穿着日期')).toHaveValue(draft.date)
+  expect(screen.getByRole('checkbox')).toBeChecked()
+  await user.click(screen.getByRole('button', { name: '改记 2025-11-05' }))
+  expect(screen.getByLabelText('实际穿着日期')).toHaveValue('2025-11-05')
+  expect(screen.getByLabelText('穿着备注（选填）')).toHaveValue(draft.notes)
+  expect(screen.getByRole('checkbox')).not.toBeChecked()
+  expect(screen.getByRole('button', { name: '确认记录穿着' })).toBeDisabled()
+  expect(writes).toEqual([])
+})
 
 it('跨分页选择、筛选和关闭面板保留组合，保存不会附带穿着', async () => {
   const user = userEvent.setup()

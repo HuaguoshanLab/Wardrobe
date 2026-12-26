@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Luggage, Plus } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
+import { waitForSheetCleanup } from '../../components/ui/sheet-history'
 import { TravelSummary } from './summary'
 import { TravelEditor } from './editor'
 import { TravelResults } from './results'
@@ -28,6 +29,8 @@ export function TravelPage() {
   const [editing, setEditing] = useState(false)
   const [editorVersion, setEditorVersion] = useState(1)
   const [deleting, setDeleting] = useState(false)
+  const [deletedId, setDeletedId] = useState<string>()
+  const deleted = !!planId && planId === deletedId
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -45,7 +48,7 @@ export function TravelPage() {
   const plan = useQuery({
     queryKey: ['travel', planId],
     queryFn: () => getTravel(planId!),
-    enabled: !!planId,
+    enabled: !!planId && !deleted,
   })
   const job = useQuery({
     queryKey: ['travel-job', plan.data?.current_job_id],
@@ -68,6 +71,17 @@ export function TravelPage() {
   useEffect(() => {
     if (error || notice) feedback.current?.focus()
   }, [error, notice])
+  useEffect(() => {
+    if (!deleted || deleting) return
+    // Closing the confirmation pops its own history entry before replacing the deleted detail.
+    let cancelled = false
+    void waitForSheetCleanup().then(() => {
+      if (!cancelled) void navigate('/collections/travel', { replace: true })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [deleted, deleting, navigate])
   async function execute(op: Operation) {
     if (lock.current) return false
     lock.current = true
@@ -77,6 +91,13 @@ export function TravelPage() {
     try {
       const result = await sendOperation(op)
       setPending(null)
+      if (op.method === 'DELETE' && 'id' in result) {
+        setDeletedId(result.id)
+        setDeleting(false)
+        cache.removeQueries({ queryKey: ['travel', result.id], exact: true })
+        await cache.invalidateQueries({ queryKey: ['travel-list'] })
+        return true
+      }
       await cache.invalidateQueries({ queryKey: ['travel'] })
       await cache.invalidateQueries({ queryKey: ['travel-list'] })
       if ('wear_record_id' in result) {
@@ -84,7 +105,7 @@ export function TravelPage() {
         await cache.invalidateQueries({ queryKey: ['history'] })
         setNotice('已记录到穿着日历。')
       } else if ('job_id' in result) setNotice('已开始规划，可稍后回来查看。')
-      else if (op.method !== 'DELETE' && !op.path.endsWith('/packing')) {
+      else if (!op.path.endsWith('/packing')) {
         localStorage.removeItem(`wardrobe.travel.draft:${planId ?? 'new'}`)
         setEditing(false)
         if (!planId) navigate(`/collections/travel/${result.id}`)
@@ -100,7 +121,7 @@ export function TravelPage() {
       lock.current = false
     }
   }
-  const blocked = busy || !!pending
+  const blocked = busy || !!pending || deleted
   return (
     <section className="travel-page">
       <Link className="text-link" to={planId ? '/collections/travel' : '/collections'}>
@@ -151,7 +172,7 @@ export function TravelPage() {
           </div>
         </div>
       )}
-      {planId && plan.isPending && <p role="status">正在读取计划…</p>}
+      {planId && plan.isPending && !deleted && <p role="status">正在读取计划…</p>}
       {planId && plan.error && (
         <p role="alert">
           {plan.error.message}
@@ -323,20 +344,15 @@ export function TravelPage() {
           </Button>
           <Button
             disabled={blocked}
-            onClick={async () => {
-              if (
-                await execute(
-                  operation(
-                    `/travel-plans/${planId}`,
-                    { expected_version: plan.data!.version },
-                    'DELETE',
-                  ),
-                )
-              ) {
-                setDeleting(false)
-                navigate('/collections/travel')
-              }
-            }}
+            onClick={() =>
+              void execute(
+                operation(
+                  `/travel-plans/${planId}`,
+                  { expected_version: plan.data!.version },
+                  'DELETE',
+                ),
+              )
+            }
           >
             {busy ? '正在删除…' : '确认删除计划'}
           </Button>

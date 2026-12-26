@@ -71,7 +71,8 @@ for (const [width, height] of [
     })
     await page.goto('/wardrobe')
     await page.getByRole('button', { name: '更多衣橱工具' }).click()
-    await page.getByRole('link', { name: '利用情况', exact: true }).click()
+    await page.getByText('整理与统计', { exact: true }).click()
+    await page.getByRole('link', { name: '穿着统计', exact: true }).click()
     await expect(page.getByText('50 / 500 件当前衣服')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     for (const control of await page

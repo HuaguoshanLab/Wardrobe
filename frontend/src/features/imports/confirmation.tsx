@@ -52,10 +52,25 @@ export function useConfirmation(
     pending?.payload.rows
       .map((item) => rows.find((row) => row.id === item.row_id))
       .filter((row): row is ImportRow => !!row) ?? []
+  // Only offer another review once the refreshed batch actually contains a newer version.
+  const conflicts = new Set(
+    mutation.data?.rows
+      .filter((item) => item.status === 'version_conflict')
+      .map((item) => item.row_id),
+  )
+  const recheck = rows.filter(
+    (row) =>
+      conflicts.has(row.id) &&
+      row.row_status === 'ready' &&
+      mutation.variables?.payload.rows.some(
+        (item) => item.row_id === row.id && item.expected_version < row.version,
+      ),
+  )
   return {
     blocked: !!pending || mutation.isPending || refreshing,
     sending: mutation.isPending,
     result: mutation.data,
+    recheck,
     open: (next: ImportRow[]) => {
       if (!pending && next.length) {
         setError('')
@@ -151,16 +166,16 @@ export function useConfirmation(
               <Button
                 onClick={() => {
                   if (!review || pending) return
-                  const valid = review.every((item) =>
-                    rows.some(
-                      (row) =>
-                        row.id === item.id &&
-                        row.version === item.version &&
-                        row.row_status === 'ready',
-                    ),
-                  )
-                  if (!valid) {
-                    setError('选中内容已更新，请关闭面板后重新核对。')
+                  const latest = review
+                    .map((item) => rows.find((row) => row.id === item.id))
+                    .filter((row): row is ImportRow => row?.row_status === 'ready')
+                  if (latest.length !== review.length) {
+                    setError('部分单品已无法直接入库，请关闭面板后重新核对。')
+                    return
+                  }
+                  if (latest.some((row, index) => row.version !== review[index].version)) {
+                    setReview(latest)
+                    setError('已显示最新内容，请重新核对后再确认。')
                     return
                   }
                   mutation.mutate({
