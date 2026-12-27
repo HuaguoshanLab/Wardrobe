@@ -14,21 +14,22 @@ from app.schemas.common import Envelope
 from app.schemas.locations import LocationMode
 from app.schemas.wardrobe import (
     AttributePatch,
-    GarmentDetailView,
     GarmentEdit,
     GarmentList,
     GarmentView,
     TagInput,
     TagPatch,
     TagView,
+    WearState,
 )
 from app.services.catalog import list_garments
-from app.services.garment_edit import detail_view, save_edit
+from app.services.garment_edit import save_edit
 from app.services.tags import delete_tag, rename_tag
 from app.services.wardrobe import (
     asset,
     delete_garment,
     find_garment,
+    garment_view,
     get_or_create_tag,
     patch_garment,
 )
@@ -58,6 +59,7 @@ def garments(
     season: str | None = None,
     occasion: str | None = None,
     availability: str | None = None,
+    wear_state: WearState | None = None,
     tag_id: UUID | None = None,
     ownership: Literal["owned", "retired", "all"] = "owned",
     location_mode: LocationMode | None = None,
@@ -74,6 +76,7 @@ def garments(
             availability,
             tag_id,
             ownership,
+            wear_state=wear_state,
             location_mode=location_mode,
             location=location,
         ),
@@ -81,22 +84,22 @@ def garments(
     )
 
 
-@router.get("/garments/{garment_id}", response_model=Envelope[GarmentDetailView])
-def garment(request: Request, response: Response, garment_id: UUID) -> Envelope[GarmentDetailView]:
+@router.get("/garments/{garment_id}", response_model=Envelope[GarmentView])
+def garment(request: Request, response: Response, garment_id: UUID) -> Envelope[GarmentView]:
     with session_factory()() as db:
-        result = detail_view(db, find_garment(db, garment_id))
+        result = garment_view(find_garment(db, garment_id))
         response.headers["ETag"] = f'"{result.version}"'
         return Envelope(data=result, request_id=request_id(request))
 
 
-@router.post("/garments/{garment_id}/edit", response_model=Envelope[GarmentDetailView])
+@router.post("/garments/{garment_id}/edit", response_model=Envelope[GarmentView])
 def edit_details(
     request: Request,
     response: Response,
     garment_id: UUID,
     payload: GarmentEdit,
     key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
-) -> Envelope[GarmentDetailView]:
+) -> Envelope[GarmentView]:
     result = save_edit(garment_id, payload, key)
     response.headers["ETag"] = f'"{result.version}"'
     return Envelope(data=result, request_id=request_id(request))

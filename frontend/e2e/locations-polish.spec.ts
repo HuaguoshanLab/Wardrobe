@@ -8,9 +8,7 @@ async function setup(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/garments?*', (r) =>
     r.fulfill({ json: envelope({ items: [careGarment(1)], next_cursor: null }) }),
   )
-  await page.route('**/api/v1/wardrobe/care?*', (r) =>
-    r.fulfill({ json: envelope({ items: [careGarment(1)], next_cursor: null }) }),
-  )
+  await page.route('**/api/v1/garments/*', (r) => r.fulfill({ json: envelope(careGarment(1)) }))
   return { audit, envelope }
 }
 
@@ -121,8 +119,10 @@ test('reuse returns to visible manual input and supports long text with reduced 
       }),
     }),
   )
-  await page.goto('/wardrobe/care?group=all')
-  await page.getByRole('combobox', { name: '批量操作', exact: true }).selectOption('location_set')
+  await page.goto('/wardrobe')
+  await page.getByRole('button', { name: '多选' }).click()
+  await page.getByRole('checkbox', { name: '选择：浅蓝色棉质衬衫' }).check()
+  await page.getByRole('button', { name: '位置', exact: true }).click()
   const input = page.getByLabel('新收纳位置')
   await input.fill('保留手工草稿')
   await page.getByRole('button', { name: '选择已有位置' }).click()

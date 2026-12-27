@@ -11,6 +11,21 @@ test.beforeEach(async ({ page }) => {
 test('settings preferences protect edits and city returns to conditions without writes', async ({
   page,
 }, info) => {
+  // 清空确认框需要已有城市，不依赖本机设置，也不写入用户资料。
+  const city = {
+    id: null,
+    name: '杭州',
+    adm1: '浙江省',
+    adm2: '杭州',
+    latitude: null,
+    longitude: null,
+    source: 'manual',
+  }
+  await page.route('**/api/v1/profile/location', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: envelope({ city, version: 1 }) })
+      : route.fallback(),
+  )
   const writes: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('/api/v1/') && request.method() !== 'GET') writes.push(request.url())
@@ -108,7 +123,7 @@ test('restore requires reviewed confirmation and city retries identical save aft
   await page.getByLabel('天气来源').selectOption('manual')
   await page.getByLabel('手动温度（℃）').fill('0')
   await page.getByLabel('天气现象').fill('雪')
-  await page.getByRole('link', { name: /更换城市/ }).click()
+  await page.getByRole('link', { name: '选择城市' }).click()
   await page.getByText('找不到城市？手动填写').click()
   await page.getByLabel('省级地区').selectOption('浙江省')
   await page.getByLabel('手填城市').fill('杭州')

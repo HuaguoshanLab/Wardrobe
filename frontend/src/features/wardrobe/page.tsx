@@ -1,23 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useWardrobeList } from './use-wardrobe-list'
 import { CategoryRail, WardrobeFilters } from './filters'
 import './wardrobe-browser.css'
-import { Link, useSearchParams } from 'react-router'
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Check, Plus, Shirt, SquareCheckBig } from 'lucide-react'
+import { Link } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Plus, Shirt, SquareCheckBig } from 'lucide-react'
 import { waitForSheetCleanup } from '../../components/ui/sheet-history'
 import { Button } from '../../components/ui/button'
-import { getGarments, getTags, getTaxonomy } from './api'
-import { WardrobeTools } from './tools'
+import { getTags, getTaxonomy } from './api'
+import { hasManualDraft } from '../collections'
+import { WardrobeHeader } from './tools'
+import { WardrobeToast } from './feedback'
 import { SelectionActions, SelectionHeader, useWardrobeSelection } from './selection'
 import { CardStatus, type CardTarget } from './card-status'
 import { StatusControl } from './status-control'
+import { SelectCard } from './garment-list'
 import { garmentSummary } from './garment-summary'
-import '../../components/ui/header-tools.css'
 import { GarmentImage } from './image'
 import './wardrobe-controls.css'
 
 export function WardrobePage() {
   const selection = useWardrobeSelection()
+  const [resumeManual] = useState(hasManualDraft)
   useEffect(() => {
     void waitForSheetCleanup()
   }, [])
@@ -33,125 +37,60 @@ export function WardrobePage() {
     active: selecting,
     draft: { selected },
   } = selection
-  const [searchParams, setSearchParams] = useSearchParams()
-  const filters = Object.fromEntries(searchParams)
-  const listRef = useRef<HTMLDivElement>(null)
-  const positionKey = `wardrobe-scroll:${searchParams.toString()}`
-  const positions = useRef<Record<string, number>>({})
-  useLayoutEffect(() => {
-    const element = listRef.current
-    if (!element) return
-    element.scrollTop = Number(sessionStorage.getItem(positionKey) ?? 0)
-    return () => {
-      sessionStorage.setItem(
-        positionKey,
-        String(positions.current[positionKey] ?? element.scrollTop),
-      )
-    }
-  }, [positionKey])
-  const activeFilters = [
-    'q',
-    'category',
-    'season',
-    'occasion',
-    'availability',
-    'tag_id',
-    'ownership',
-    'location_mode',
-  ].some((key) => !!filters[key])
+  const list = useWardrobeList(selecting)
+  const { query, items, filters, activeFilters, listRef, filter } = list
   const taxonomy = useQuery({ queryKey: ['taxonomies'], queryFn: getTaxonomy })
   const tags = useQuery({ queryKey: ['tags'], queryFn: getTags })
-  const params = new URLSearchParams({
-    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
-  })
-  params.delete('cursor')
-  const query = useInfiniteQuery({
-    queryKey: ['garments', 'infinite', params.toString()],
-    initialPageParam: '',
-    queryFn: ({ pageParam }) => {
-      const next = new URLSearchParams(params)
-      if (pageParam) next.set('cursor', pageParam)
-      return getGarments(next)
-    },
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-    gcTime: 30 * 60_000,
-  })
-  const items = query.data?.pages.flatMap((page) => page.items) ?? []
+  const demoCount = items.filter((item) => item.is_demo).length
   const hasSelectable = items.some((g) => !g.is_demo && g.ownership === 'owned')
-  const showImport =
-    query.isSuccess &&
-    !query.isPlaceholderData &&
-    !activeFilters &&
-    !query.hasNextPage &&
-    !hasSelectable &&
-    !selected.length &&
-    !selection.operation.pending
-  useLayoutEffect(() => {
-    if (!query.isPlaceholderData && items.length && listRef.current) {
-      listRef.current.scrollTop =
-        positions.current[positionKey] ?? Number(sessionStorage.getItem(positionKey) ?? 0)
+  const onTagDeleted = (id: string) => {
+    if (filters.tag_id === id) filter('tag_id', '')
+    const draft = selection.draft
+    if (!selection.operation.busy && draft.tag_ids.includes(id)) {
+      selection.update({ ...draft, tag_ids: draft.tag_ids.filter((tag) => tag !== id) })
     }
-  }, [positionKey, query.isPlaceholderData, items.length])
-  const applyFilters = (next: URLSearchParams) => {
-    next.delete('cursor')
-    sessionStorage.removeItem(`wardrobe-scroll:${next.toString()}`)
-    positions.current[`wardrobe-scroll:${next.toString()}`] = 0
-    if (listRef.current) listRef.current.scrollTop = 0
-    setSearchParams(next, { replace: true, state: selecting ? { selectClothes: true } : null })
   }
-  const filter = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    applyFilters(next)
-  }
+  const canSelect =
+    !selection.operation.pending &&
+    (hasSelectable || (query.hasNextPage && filters.ownership !== 'retired') || selected.length > 0)
   return (
     <section className="wardrobe-page" data-selecting={selecting || undefined}>
-      {selecting ? (
-        <SelectionHeader selection={selection} onReview={() => setReviewing(true)} />
-      ) : (
-        <header className="library-heading">
-          <h1>我的衣橱</h1>
-          <div className="library-actions">
-            <Link className="button button-primary" to="/imports" aria-label="录入衣服">
+      <div className="wardrobe-toolbar">
+        {selecting ? (
+          <SelectionHeader selection={selection} onReview={() => setReviewing(true)} />
+        ) : (
+          <WardrobeHeader title="我的衣橱">
+            {canSelect && (
+              <button className="button button-outline" onClick={selection.enter}>
+                <SquareCheckBig size={16} aria-hidden="true" />
+                {selected.length ? `已选 ${selected.length} 件` : '多选'}
+              </button>
+            )}
+            <Link
+              className="button button-primary"
+              to="/imports"
+              state={{ wardrobeReturn: selection.path }}
+              aria-label="录入衣服"
+            >
               <Plus size={16} aria-hidden="true" />
               <span>
                 录入<span className="wardrobe-add-detail">衣服</span>
               </span>
             </Link>
-            <WardrobeTools
-              returnTo={selection.path}
-              showImport={showImport}
-              selectedCount={selected.length}
-              onSelect={selection.enter}
-            />
-          </div>
-        </header>
-      )}
-      <WardrobeFilters
-        filters={filters}
-        fields={taxonomy.data?.fields ?? {}}
-        filter={filter}
-        tags={tags.data ?? []}
-        selectLocation={(value) => {
-          const next = new URLSearchParams(searchParams)
-          next.delete('location')
-          next.delete('location_mode')
-          if (value) {
-            next.set('location_mode', value.mode)
-            if (value.mode === 'named' && value.location) next.set('location', value.location)
-          }
-          applyFilters(next)
-        }}
-        resetExtra={() => {
-          const next = new URLSearchParams(searchParams)
-          for (const key of ['occasion', 'availability', 'tag_id', 'ownership', 'cursor'])
-            next.delete(key)
-          applyFilters(next)
-        }}
-      />
+          </WardrobeHeader>
+        )}
+        <WardrobeFilters
+          nameSearch={list.nameSearch}
+          resetAll={items.length || query.isError ? list.resetAll : undefined}
+          filters={filters}
+          fields={taxonomy.data?.fields ?? {}}
+          filter={filter}
+          tags={tags.data ?? []}
+          selectLocation={list.selectLocation}
+          resetExtra={list.resetExtra}
+          onTagDeleted={onTagDeleted}
+        />
+      </div>
       {(taxonomy.error || tags.error) && (
         <p role="alert" className="error">
           筛选选项读取失败。
@@ -167,7 +106,7 @@ export function WardrobePage() {
       )}
       {!selecting && selection.operation.pending && (
         <button className="quick-pending" onClick={selection.enter}>
-          有一次批量操作待确认，查看结果
+          查看待确认操作
         </button>
       )}
       <div className="wardrobe-browser">
@@ -176,38 +115,37 @@ export function WardrobePage() {
           className="wardrobe-results"
           ref={listRef}
           onScroll={(event) => {
-            positions.current[positionKey] = event.currentTarget.scrollTop
+            list.onScroll(event.currentTarget.scrollTop)
           }}
           aria-busy={query.isFetching}
           role="region"
           aria-label="衣橱列表"
           tabIndex={0}
         >
-          {filters.location_mode && <p className="location-help">按位置查看真实单品，不含示例。</p>}
-          <div className="wardrobe-summary">
-            <span role="status">
-              {query.isPending
-                ? '正在读取衣橱…'
-                : selecting
-                  ? selected.length === 20
-                    ? '已选满 20 件'
-                    : '最多选 20 件'
-                  : query.data
-                    ? `${query.isFetching && !query.isFetchingNextPage ? '更新中 · ' : ''}已显示 ${items.length} 件`
-                    : ''}
-            </span>
-            {activeFilters && (
-              <Button variant="outline" onClick={() => applyFilters(new URLSearchParams())}>
-                清除筛选
-              </Button>
-            )}
-            {!selecting && (hasSelectable || query.hasNextPage || selected.length > 0) && (
-              <button className="start-wardrobe-selection" onClick={selection.enter}>
-                <SquareCheckBig size={16} aria-hidden="true" />
-                {selected.length ? `已选 ${selected.length} 件` : '多选'}
-              </button>
-            )}
-          </div>
+          {!selecting && (
+            <div className={resumeManual ? 'wardrobe-summary' : 'wardrobe-count'}>
+              <span role="status">
+                {query.isPending
+                  ? '正在读取衣橱…'
+                  : query.data && (
+                      <>
+                        {query.isFetching && !query.isFetchingNextPage && '更新中 · '}
+                        已显示 {items.length} 件{demoCount > 0 && ` · 含 ${demoCount} 件示例`}
+                      </>
+                    )}
+              </span>
+              {resumeManual && (
+                <Link
+                  className="start-wardrobe-selection"
+                  to="/collections/manual"
+                  state={selection.manualState}
+                >
+                  <Shirt size={16} aria-hidden="true" />
+                  继续手动搭配
+                </Link>
+              )}
+            </div>
+          )}
           {query.isPending && (
             <div className="garment-grid" aria-hidden="true">
               {Array.from({ length: 8 }, (_, i) => (
@@ -227,17 +165,17 @@ export function WardrobePage() {
             <section className="panel planned">
               <Shirt size={40} />
               <h2>{activeFilters ? '没有找到匹配的单品' : '让第一件衣服住进来'}</h2>
-              <p>
-                {activeFilters
-                  ? '试试其他关键词，或清除筛选查看全部衣服。'
-                  : '上传照片或导入 Excel，审核后就会出现在这里。'}
-              </p>
+              {!activeFilters && <p>上传照片或导入 Excel，确认后加入衣橱。</p>}
               {activeFilters ? (
-                <Button variant="outline" onClick={() => applyFilters(new URLSearchParams())}>
+                <Button variant="outline" onClick={list.resetAll}>
                   查看全部衣服
                 </Button>
               ) : (
-                <Link to="/imports" className="button button-primary">
+                <Link
+                  to="/imports"
+                  state={{ wardrobeReturn: selection.path }}
+                  className="button button-primary"
+                >
                   开始录入
                 </Link>
               )}
@@ -245,54 +183,29 @@ export function WardrobePage() {
           )}
           <div className="garment-grid">
             {items.map((item) => {
-              const summary = garmentSummary(item, taxonomy.data?.fields)
-              const { name } = summary
-              const available = summary.state === 'available'
-              const ineligible = item.is_demo || item.ownership !== 'owned'
-              const checked = selected.some((g) => g.id === item.id)
-              const image = (
-                <GarmentImage key={item.image_url} retry={false} src={item.image_url} alt="" />
-              )
-              return selecting ? (
-                <label
-                  key={item.id}
-                  className="garment-card wardrobe-select-card"
-                  data-selected={checked || undefined}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`选择：${name}`}
-                    checked={checked}
-                    disabled={
-                      selection.operation.busy ||
-                      query.isPlaceholderData ||
-                      (!checked && (ineligible || selected.length >= 20))
-                    }
-                    onChange={() => selection.toggle(item)}
+              if (selecting)
+                return (
+                  <SelectCard
+                    key={item.id}
+                    item={item}
+                    fields={taxonomy.data?.fields}
+                    selected={selected}
+                    busy={selection.operation.busy || query.isPlaceholderData}
+                    toggle={selection.toggle}
                   />
-                  <span className="wardrobe-check" aria-hidden="true">
-                    {checked && <Check size={16} strokeWidth={3} />}
-                  </span>
-                  {image}
-                  <div>
-                    <h3>{name}</h3>
-                    <div className="garment-meta">
-                      <p className={`availability ${available ? 'available' : 'unavailable'}`}>
-                        {summary.status}
-                      </p>
-                      <span>{summary.seasons}</span>
-                    </div>
-                  </div>
-                </label>
-              ) : (
+                )
+              const summary = garmentSummary(item, taxonomy.data?.fields)
+              return (
                 <article key={item.id} className="garment-card">
                   <Link
                     className="wardrobe-detail-link"
                     to={`/wardrobe/${item.id}`}
-                    state={{ wardrobeSearch: searchParams.toString() }}
+                    state={{
+                      wardrobeSearch: list.search,
+                    }}
                   >
-                    {image}
-                    <h3>{name}</h3>
+                    <GarmentImage key={item.image_url} retry={false} src={item.image_url} alt="" />
+                    <h3>{summary.name}</h3>
                   </Link>
                   <div>
                     <div className="garment-meta">
@@ -305,7 +218,7 @@ export function WardrobePage() {
                           setTarget({ item, trigger })
                         }}
                       />
-                      <span>{summary.seasons}</span>
+                      {!!item.seasons.length && <span>{summary.seasons}</span>}
                     </div>
                   </div>
                 </article>
@@ -332,8 +245,7 @@ export function WardrobePage() {
           onClose={(text) => {
             setTarget(null)
             if (text) setNotice(text)
-            // Closing the discard prompt also unmounts the sheet below it.
-            // A save can remove this card from the currently filtered results.
+            // 修改状态后，原卡片可能已移出筛选结果。
             requestAnimationFrame(() => {
               if (
                 document.activeElement === document.body ||
@@ -345,6 +257,9 @@ export function WardrobePage() {
             })
           }}
         />
+      )}
+      {selection.operation.completed && (
+        <WardrobeToast>{selection.operation.completed}</WardrobeToast>
       )}
       {notice && (
         <p className="detail-saved" role="status">
@@ -360,6 +275,7 @@ export function WardrobePage() {
           tagsLoading={tags.isPending}
           tagsError={tags.isError}
           retryTags={() => void tags.refetch()}
+          onTagDeleted={onTagDeleted}
         />
       )}
     </section>

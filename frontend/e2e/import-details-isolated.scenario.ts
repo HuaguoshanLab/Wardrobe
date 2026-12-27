@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 
-test('导入资料：审核、保留草稿、入库、生命周期和盘点', async ({ page, request }, info) => {
+test('导入资料：审核、保留草稿、入库、生命周期和子类', async ({ page, request }, info) => {
   if (info.project.name === 'mobile-chromium')
     await page.setViewportSize({ width: 320, height: 568 })
   const errors: string[] = []
@@ -76,41 +76,12 @@ test('导入资料：审核、保留草稿、入库、生命周期和盘点', as
   await page.goto(`/wardrobe/${gid}/lifecycle`)
   await expect(page.getByText('¥0.00', { exact: true })).toBeVisible()
   await expect(page.getByText('人工核对资料', { exact: true })).toBeVisible()
-  // A dedicated subtype identifies this garment among earlier regression fixtures.
-  const current = (await (await request.get('/api/v1/inventory/spring')).json()).data
-  const demandId = randomUUID()
-  const inventory = await request.post('/api/v1/inventory/spring', {
-    headers: { 'Idempotency-Key': randomUUID() },
-    data: {
-      expected_version: current.plan.version,
-      rows: [
-        ...current.plan.rows,
-        {
-          id: demandId,
-          name: subtype,
-          category: 'top',
-          subtype_ids: [garment.subtype_id],
-          lower: 1,
-          upper: 2,
-        },
-      ],
-    },
-  })
-  expect(inventory.ok()).toBeTruthy()
-  const result = (await (await request.get('/api/v1/inventory/spring')).json()).data
-  const count = result.counts.find((row: { row_id: string }) => row.row_id === demandId)
-  expect(count).toMatchObject({
-    confirmed: 1,
-    members: expect.arrayContaining([
-      expect.objectContaining({ garment_id: gid, bucket: 'confirmed' }),
-    ]),
-  })
-  await page.goto(`/wardrobe/inventory?season=spring&focus=${demandId}&group=confirmed`)
-  await expect(page.getByRole('dialog', { name: `${subtype} · 单品明细` })).toBeVisible()
-  await expect(page.getByRole('button', { name: '已确认 1', exact: true })).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: `待核对 ${count.pending}`, exact: true }),
-  ).toBeVisible()
+  const subtypes = (await (await request.get('/api/v1/garment-subtypes')).json()).data
+  expect(subtypes).toContainEqual(
+    expect.objectContaining({ id: garment.subtype_id, name: subtype }),
+  )
+  expect(garment.seasons).toContain('spring')
+  expect((await request.get('/api/v1/inventory/spring')).status()).toBe(404)
   expect(calls).toBe(0)
   expect(errors).toEqual([])
 })

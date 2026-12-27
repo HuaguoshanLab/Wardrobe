@@ -77,12 +77,20 @@
 .lifecycle-record-fields label {
   margin-top: 16px;
 }
-.lifecycle-exit-notice {
-  padding: 16px;
+.lifecycle-form .lifecycle-exit-notice {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  cursor: pointer;
   background: var(--soft);
   border-radius: 12px;
-}
-.lifecycle-exit-notice p {
-  margin-top: 6px;
   font-size: 14px;
+}
+.lifecycle-exit-notice input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
 }

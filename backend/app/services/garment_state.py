@@ -4,13 +4,18 @@ from datetime import date
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.db.lifecycle import GarmentSubtype, LifecycleEvent
 from app.db.wardrobe import Garment
 from app.schemas.lifecycle import LifecycleProfile
+
+
+def lock_garment_batch(db: Session) -> None:
+    """多选修改与标签删除采用同一加锁顺序，防止并发覆盖。"""
+    db.execute(text("LOCK TABLE garments, garment_subtypes, tags IN EXCLUSIVE MODE"))
 
 
 def eligible_filter() -> tuple[ColumnElement[bool], ...]:

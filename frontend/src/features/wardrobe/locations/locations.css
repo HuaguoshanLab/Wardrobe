@@ -187,20 +187,6 @@
   font-size: 14px;
   color: var(--muted);
 }
-.location-count-help {
-  color: var(--muted);
-  font-size: 14px;
-}
-.location-count-help summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  text-decoration: underline;
-}
-.location-count-help p {
-  margin-block: 0 8px;
-}
 .location-choices .button:active {
   background: var(--soft);
 }

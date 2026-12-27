@@ -22,6 +22,7 @@ export function locationScope(filters: Record<string, string>) {
     'season',
     'occasion',
     'availability',
+    'wear_state',
     'tag_id',
     'ownership',
   ]) {

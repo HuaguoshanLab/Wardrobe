@@ -50,10 +50,9 @@ npm run format:check
 npm run build
 npm test
 npx playwright install chromium --no-shell
-npm run test:e2e
 ```
 
-E2E 默认访问 http://localhost:8088，必须先启动 Compose，且确认 PROVIDER_MODE 与 RECOGNITION_MODE 均为 fake；当前本机已启用真实千问时不能直接运行该套件。可用 E2E_BASE_URL 修改目标；测试创建诊断/搭配任务及合成照片/模板批次，确认的测试单品在结束时软删除，审核批次/原件按保守保留策略留下。P3 测试临时修改偏好和城市，并在 finally 中恢复原值。不调用真实模型。测试使用单个浏览器 worker，避免争用默认单个图像 worker 导致无关排队超时。桌面与 Pixel 7 视口使用 Chromium，不代表 Safari/iPhone 真机。
+端到端测试会写入测试衣服、导入批次、偏好和搭配记录。建议用 `make verify`。单跑时通过 `E2E_BASE_URL` 指定独立测试环境，核对生成与识别均为 `fake`。未设置地址的默认配置会访问本机 8088。桌面与 Pixel 7 视口由 Chromium 模拟。
 
 组件测试用 MSW 验证刷新不 POST、网络失败复用幂等键、后台更新不覆盖未保存草稿；SSE 测试验证 UTF-8 分片及重复事件去重。没有通过关闭类型检查绕过契约不一致。
 
@@ -100,7 +99,7 @@ P3 条件草稿按北京时间日期/城市保存在本浏览器；查询不自�
 IMPORT_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8100 npx playwright test -c playwright.import.config.ts
 ```
 
-前置检查核对专用项目、数据卷、内部网络及无真实凭据；场景会创建测试衣服和盘点需求，只能指向该隔离环境。新增流程自动用 `backend/.venv/bin/python` 生成合成 Excel，先安装后端锁定依赖。覆盖桌面与 320×568 模拟手机的照片上传、改品类清子类、非法字段重置、确认响应丢失恢复、草稿保留、生命周期与盘点，共 8 项，不代表真机验收。环境启动见 [导入交付记录](../docs/history/2026-10-30-import-organization.md)，最新修复与验证见 [流程检查记录](../docs/history/2026-10-30-import-flow-audit.md)。
+仅指向独立测试环境。前置检查会核对项目、数据卷、内部网络和凭据。先安装后端锁定依赖，测试通过 `backend/.venv/bin/python` 生成合成 Excel，覆盖照片上传、字段校验、草稿保留、确认响应丢失恢复和单品状态。桌面与移动视口均由 Chromium 模拟。环境说明见[导入验证](../docs/history/2026-10-30-import-organization.md)。
 
 ## P5 页面与恢复验证
 
@@ -142,15 +141,7 @@ E2E_BASE_URL=http://localhost:8088 npx playwright test -c playwright.ui.config.t
 
 2026-10-28 移动端统一：公共面板支持浏览器返回先关闭、嵌套草稿确认和独立底部提交；`mobile-polish.spec.ts` 覆盖返回历史、标签草稿、小屏上传入口和字号。弹窗历史监听在 Router 创建前安装，测试时仍拦截所有 API 写入。证据与真机限制见 [移动端收尾](../docs/history/2026-10-28-mobile-polish.md)。
 
-W1：`/wardrobe/:id/lifecycle` 管理获得资料、状况、收纳、维修、决定和退出；筛选可查看已退出档案。操作恢复和事件规则见 [W1](../docs/W1.md)。新增 `lifecycle-isolated.scenario.ts` 仅使用上述 Fake 隔离配置运行。
-
-W2：衣橱工具栏的“四季盘点”进入 `/wardrobe/inventory`；编辑位于 `/wardrobe/inventory/:season/edit`，子类管理位于 `/wardrobe/inventory/subtypes`。支持整季草稿、追加复制、估算显式采用、版本冲突保留输入及明细核对返回。`inventory-isolated.scenario.ts` 只运行在隔离 Fake 栈；`inventory-ui.spec.ts` 与 `inventory-design.spec.ts` 拦截全部写请求，可用于部署后只读检查。盘点提供需求分组、数量直达核对、指定行直接编辑和返回位置恢复；表单按需展开，子类可本地搜索。规则见 [W2](../docs/W2.md)。
-
-W3：`/wardrobe/organization` 提供补充计划和观察处理两页签；计划详情/编辑位于 `plans/:id`、`plans/:id/edit`，单品整理位于 `garments/:id`。入库入口携带返回计划链接，正式入库后明确关联；W1 退出也必须核对全季影响。丢失响应恢复原请求，不自动重发。`organization-isolated.scenario.ts` 验证完整写流程，仅用于隔离 Fake 栈；`organization-ui.spec.ts` 拦截写请求，可用于部署后只读检查；`organization-design.spec.ts` 使用只读响应夹具验证进度分层、单选决定、筛选返回、面板焦点和窄屏，所有写请求被拦截。契约与边界见 [W3](../docs/W3.md)。
-
-W4：`/wardrobe/seasonal` 创建与继续整理，`/wardrobe/seasonal/:id` 提供核对、目标、处理、总结四步；固定范围、待办和版本核对持久化，动作必须明确选择并确认，完成总结不重复执行。`seasonal-isolated.scenario.ts` 验证中断、跨页变化、部分失败、丢失响应与冻结总结，仅运行于隔离 Fake 栈；`seasonal-ui.spec.ts` 与 `seasonal-design.spec.ts` 拦截写请求，可用于部署后只读检查；后者覆盖分组/搜索恢复、草稿保护、保留选择、独立确认面板和总结阻塞入口。规则见 [W4](../docs/W4.md)。
-
-W1～W4 整体检查已补充空原因提交、手工目标与估算独立校验，以及换季外出编辑后刷新/保存返回的回归；后端同时修复决定双向同步和待办保护。证据见 [整体检查记录](../docs/history/2026-10-29-w1-w4-audit.md)。
+[我的衣橱](../docs/plans/wardrobe-organization.md)直接展示单品。列表通过 URL 保存筛选，滚动位置按条件保存。列表和位置选择器共用[状态口径](../docs/CONTRACTS.md#衣橱列表与位置查询)。编辑和退出操作见[单品档案](../docs/W1.md)。
 
 P7.2 穿搭轮换已实现：模式、实际记录统计、任务冻结、结果依据与兼容规则见 [P7.2](../docs/P7-2.md)，当前验证部署状态见 [开发记录](../docs/history/2026-10-30-p7-2.md)。 模式选择卡片、结论摘要与展开依据已完成 UI 优化和部署，验证见 [界面记录](../docs/history/2026-10-30-p7-2-ui.md)。
 
@@ -158,15 +149,15 @@ P7.3：日历记录的「穿后反馈」进入 `/collections/wear/:recordId/feed
 
 P7.3 界面已优化为感受选择、保存状态和两种用途预览；切换用途保留各自编辑，条件页空参考可继续重写。组件与浏览器验证、部署证据见 [界面优化记录](../docs/history/2026-10-30-p7-3-ui.md)。
 
-P7.4：衣橱「工具 → 整理与统计 → 穿着统计」进入 `/wardrobe/usage`，范围/分组/页码存于 URL；从单品进入条件页先核对当前状态，点击生成才锁定。隔离完整流程使用 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8104 npx playwright test -c playwright.p7-4.config.ts`；部署后仅运行 `playwright.usage-ui.config.ts`（统计页四尺寸与指定单品条件页、写请求全部拦截、默认城市模拟为空以免天气缓存写入）。行为与证据见 [P7.4](../docs/P7-4.md)。
+[围绕单品搭配](../docs/P7-4.md)从可穿单品详情发起，在条件页确认后生成。衣橱「多选」可交给手动搭配，或批量处理待洗、洗好、标签和位置。处理结果和断线恢复见[多选契约](../docs/P7-5.md)。
 
-P7.4 交互验证覆盖统计卡片筛选、慢网焦点、分页回到列表、指定单品禁用与移除保留草稿，见 [界面优化记录](../docs/history/2026-10-30-p7-4-ui.md)。
+在仓库根目录运行 `make verify`。独立环境覆盖录入、单品状态、退出与撤销、批量处理、位置计数和失败恢复。位置与状态按[同一组条件](../docs/P7-6.md)过滤，单件和多选共用位置选择器。
 
-P7.5：衣橱「工具 → 洗衣清单」进入 `/wardrobe/care`；跨页明确选择、提交前核对、逐项结果、原键恢复及失败项重新确认。行为见 [P7.5](../docs/P7-5.md)。独立 Fake 栈 `scripts/compose.p7-5.json` 使用 8105；前端目录执行 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.p7-5.config.ts`。界面与真实清单只读检查执行 `E2E_BASE_URL=http://localhost:8105 npx playwright test -c playwright.care-ui.config.ts`；部署只读改为 8088，写请求全部拦截。Chromium/Pixel 7 视口不等同真机 Safari 验收。
+单跑衣橱界面检查时，在 `frontend` 目录使用以下命令。`E2E_BASE_URL` 指向已启动的测试页面。用例模拟接口响应，覆盖多选与返回、旧地址、窄屏布局和失败处理。
 
-P7.5 界面优化：设置前置、滚动核对栏、图片与目标变化预览、失败优先结果、只选失败项重新核对及焦点恢复。`playwright.care-ui.config.ts` 共 14 项，包含正常动画结束后焦点断言。业务回归与界面验收应顺序运行，避免备份维护屏障干扰读取；实现和部署证据见 [UI/UX 记录](../docs/history/2026-10-30-p7-5-ui.md)。
-
-P7.6：衣橱「位置」支持搜索和组合筛选，单件生命周期与批量位置共用草稿选择器。行为见 [P7.6](../docs/P7-6.md)。8106 独立 Fake 栈运行 `P7_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8106 npx playwright test -c playwright.p7-6.config.ts`；位置只读/模拟界面运行 `E2E_BASE_URL=http://localhost:8106 npx playwright test -c playwright.locations-ui.config.ts`，部署后只读改为 8088。业务与界面验收顺序运行，避免备份维护屏障干扰。
+```sh
+E2E_BASE_URL="${E2E_BASE_URL:?请设置独立测试页面地址}" npx playwright test 'wardrobe-tools.spec|wardrobe-retired.spec|wardrobe-ui.spec|detail-flow.spec|care-design.spec|care-polish.spec'
+```
 
 P7.6 界面优化及验证见 [交互记录](../docs/history/2026-11-04-p7-6-ui.md)。`playwright.locations-ui.config.ts` 增加慢网、分页失败重试、手工草稿返回、长文本与减少动画场景；保持真实 API 写入拦截，可用于部署后只读验收。
 

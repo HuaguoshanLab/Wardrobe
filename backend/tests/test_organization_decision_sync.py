@@ -1,99 +1,44 @@
-"""Cross-entry decisions must not leave stale W1 pending/keep state behind."""
+"""下线的整理功能不再影响单品的穿着、维修和退出状态。"""
 
 import pytest
-from test_organization import board, decide
+from sqlalchemy import select
+from test_care import batch, item
+from test_lifecycle import act, read
 from test_outfits import client, wardrobe  # noqa: F401
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("wardrobe")]
+from app.db.organization import OrganizationDecision
+from app.db.session import session_factory
+from app.db.wardrobe import Garment
+
+pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("state", ["observe", "undecided"])
-def test_revoke_last_pending_clears_lifecycle_decision(wardrobe, state):  # noqa: F811
-    gid = str(wardrobe[0])
-    candidate = {
-        "garment_id": gid,
-        "garment_version": 1,
-        "decision_version": 0,
-        "reason_key": "manual",
-    }
-    assert decide(candidate, "pending").status_code == 200
-    pending = next(c for c in board("pending")["candidates"] if c["garment_id"] == gid)
-    response = decide(pending, state)
-    assert response.status_code == 200, response.text
-    assert response.json()["data"]["lifecycle"]["decision"] == "undecided"
-    assert response.json()["data"]["lifecycle"]["decision_reason"] == ""
-    assert board("pending")["candidates"] == []
-
-
-def test_revoke_one_reason_preserves_other_decisions_and_replays_once(wardrobe):  # noqa: F811
-    from uuid import UUID
-
-    from sqlalchemy import select
-    from test_outfits import headers
-
-    from app.db.lifecycle import LifecycleEvent
-    from app.db.session import session_factory
-    from app.db.wardrobe import Garment
-
-    gid = str(wardrobe[0])
+@pytest.mark.parametrize("state", ["keep", "pending", "observe"])
+def test_archived_decisions_are_read_only_during_item_changes(wardrobe, state):  # noqa: F811
+    gid = wardrobe[0]
     with session_factory().begin() as db:
-        g = db.get(Garment, UUID(gid))
-        g.lifecycle = {"condition": "damaged", "fit": "unfit"}
-
-    def candidate(reason):
-        return next(
-            c
-            for c in board("all")["candidates"]
-            if c["garment_id"] == gid and c["reason_key"] == reason
+        db.add(
+            OrganizationDecision(
+                garment_id=gid,
+                reason_key="manual",
+                reason="历史",
+                state=state,
+                note="原备注",
+                version=3,
+            )
         )
-
-    assert decide(candidate("condition:damaged"), "keep").status_code == 200
-    assert decide(candidate("fit:unfit"), "pending").status_code == 200
-    pending = candidate("fit:unfit")
-    key = headers()
-    result = decide(pending, "observe", key)
-    assert result.status_code == 200
-    assert result.json()["data"]["lifecycle"]["decision"] == "keep"
-    assert result.json()["data"]["lifecycle"]["decision_reason"] == "我仍然需要这件"
-    assert decide(pending, "observe", key).json()["data"] == result.json()["data"]
-    assert candidate("condition:damaged")["state"] == "keep"
-    assert decide(candidate("fit:unfit"), "pending").status_code == 200
-    assert decide(candidate("condition:damaged"), "undecided").status_code == 200
+        db.get(Garment, gid).lifecycle = {"decision": "pending", "decision_reason": "保留历史"}
+    assert "manual_decision" not in read(gid)
+    assert batch([item(gid)]).json()["data"]["items"][0]["success"]
+    assert batch([item(gid, "wash_done", 2)]).json()["data"]["items"][0]["success"]
+    assert act(gid, "repair_start").status_code == 200
     assert (
-        client.get(f"/api/v1/garments/{gid}").json()["data"]["lifecycle"]["decision"] == "pending"
+        act(gid, "repair_complete", {"condition": "good", "availability": "available"}).status_code
+        == 200
     )
-    assert candidate("fit:unfit")["state"] == "pending"
+    assert act(gid, "retire", {"exit_reason": "gifted"}).status_code == 200
+    assert client.get(f"/api/v1/organization/{gid}").status_code == 404
     with session_factory()() as db:
-        events = list(
-            db.scalars(select(LifecycleEvent).where(LifecycleEvent.garment_id == UUID(gid)))
-        )
-        assert len(events) == 5
-
-
-def test_w1_revoke_also_clears_w3_pending(wardrobe):  # noqa: F811
-    from test_outfits import headers
-
-    gid = str(wardrobe[0])
-    candidate = {
-        "garment_id": gid,
-        "garment_version": 1,
-        "decision_version": 0,
-        "reason_key": "manual",
-    }
-    result = decide(candidate, "pending").json()["data"]
-    response = client.post(
-        f"/api/v1/garments/{gid}/lifecycle",
-        headers=headers(),
-        json={
-            "expected_version": result["version"],
-            "action": "decision",
-            "occurred_on": "2026-01-01",
-            "changes": {"decision": "undecided", "decision_reason": ""},
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert board("pending")["candidates"] == []
-    assert (
-        next(c for c in board("all")["candidates"] if c["garment_id"] == gid)["state"]
-        == "undecided"
-    )
+        entry = db.scalars(select(OrganizationDecision)).one()
+        assert (entry.state, entry.note, entry.version) == (state, "原备注", 3)
+        assert db.get(Garment, gid).lifecycle["decision_reason"] == "保留历史"

@@ -69,51 +69,126 @@ test('空衣橱和只有示例时引导录入，不进入没有可选衣服的�
       page.getByText(onlyDemo ? '示例外套' : '让第一件衣服住进来', { exact: true }),
     ).toBeVisible()
     await expect(button(page, '多选')).toHaveCount(0)
-    await button(page, '更多衣橱工具').click()
-    await expect(page.getByRole('button', { name: /^多选衣服/ })).toHaveCount(0)
-    await page.getByRole('link', { name: /录入第一件衣服/ }).click()
+    await page.getByRole('link', { name: '录入衣服', exact: true }).click()
     await expect(page).toHaveURL('/imports')
   }
   expect(audit.writes).toEqual([])
   expect(audit.errors).toEqual([])
 })
 
-test('工具按需展开，短屏能看到最后一项，清单和统计返回原筛选', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
-  const path = '/wardrobe?category=top'
+test('衣橱直接展示单品，筛选和手动搭配草稿返回后保留', async ({ page }, info) => {
+  const path = '/wardrobe?category=top&season=summer'
   const verify = await wardrobe(page, path)
-  const tools = button(page, '更多衣橱工具')
-  await tools.click()
-  const dialog = page.getByRole('dialog', { name: '衣橱工具' })
-  await expect(dialog.getByRole('link')).toHaveCount(2)
-  await expect(dialog.getByRole('link', { name: '手动搭配' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '管理标签' })).toBeVisible()
-  await page.goBack()
-  await expect(dialog).toHaveCount(0)
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByRole('navigation', { name: '衣橱视图' })).toHaveCount(0)
+    await expect(
+      page.getByRole('link', { name: /^(单品|洗衣|统计|整理|换季整理|补充计划|四季盘点)$/ }),
+    ).toHaveCount(0)
+    await expect(
+      page.locator('.wardrobe-header + .wardrobe-controls .wardrobe-search-row'),
+    ).toBeVisible()
+    for (const control of [
+      button(page, '多选'),
+      page.getByRole('link', { name: '录入衣服' }),
+      button(page, '筛选'),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 0.99 })
+      const bounds = (await control.boundingBox())!
+      expect(Math.min(bounds.height, bounds.width)).toBeGreaterThanOrEqual(44)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`wardrobe-${width}.png`) })
+  }
+  await page.setViewportSize({ width: 320, height: 568 })
   await expect(page).toHaveURL(path)
-  await tools.click()
-  await dialog.getByRole('link', { name: '洗衣清单' }).click()
-  await button(page, '可穿单品').click()
-  await expect(page).toHaveURL(/care.*group=available/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('link', { name: '录入衣服' }).click()
   await page.getByRole('link', { name: '返回衣橱' }).click()
   await expect(page).toHaveURL(path)
-  await tools.click()
-  await dialog.getByText('整理与统计', { exact: true }).click()
-  await expect(dialog.getByRole('link', { name: '换季整理' })).toBeInViewport({ ratio: 0.95 })
-  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
-  await dialog.getByRole('link', { name: '穿着统计' }).click()
-  await button(page, '近 90 天').click()
-  await page.reload()
-  await page.getByRole('link', { name: '返回衣橱' }).click()
+  await button(page, '多选').click()
+  await pick(page, '白衬衫').check()
+  await button(page, '搭配').click()
+  await page.getByRole('link', { name: '返回原页面' }).click()
+  await button(page, '保留草稿并离开').click()
   await expect(page).toHaveURL(path)
+  await expect(page.getByRole('link', { name: '继续手动搭配' })).toBeVisible()
+  await expect(page.getByText(/含 1 件示例/)).toBeVisible()
+  verify()
+})
+
+test('横屏保留筛选时，首件衣服和五个多选操作都能直接点', async ({ page }, info) => {
+  const verify = await wardrobe(page, '/wardrobe?category=top&season=summer')
+  await button(page, '多选').click()
+  for (const [width, height] of [
+    [844, 390],
+    [667, 375],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const first = pick(page, '白衬衫')
+    const actions = page.getByRole('group', { name: '处理已选衣服' })
+    const actionButtons = actions.locator('button, a')
+    await expect(actionButtons).toHaveCount(5)
+    for (const action of await actionButtons.all())
+      await expect(action).toBeInViewport({ ratio: 0.99 })
+    await expect(button(page, '清除筛选')).toBeInViewport({ ratio: 0.99 })
+    await expect(first).toBeInViewport({ ratio: 0.5 })
+    const rect = (await first.boundingBox())!
+    const bar = (await actions.boundingBox())!
+    expect(bar.y - rect.y).toBeGreaterThanOrEqual(88)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`selected-filtered-${width}.png`) })
+  }
+  await pick(page, '白衬衫').check()
+  await expect(button(page, '标待洗')).toBeEnabled()
+  verify()
+})
+
+test('清除筛选会一起取消尚未提交的搜索', async ({ page }) => {
+  const verify = await wardrobe(page, '/wardrobe?category=top')
+  await page.clock.install()
+  const search = page.getByRole('searchbox', { name: '搜索衣服' })
+  await search.fill('衬衫')
+  await button(page, '清除筛选').click()
+  await page.clock.fastForward(500)
+  await expect(page).toHaveURL('/wardrobe')
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('heading', { name: '牛仔裤' })).toBeVisible()
+  verify()
+})
+
+test('从单品发起搭配，返回保留衣橱筛选，记穿着走穿搭记录', async ({ page }) => {
+  const path = '/wardrobe?category=top&season=summer'
+  const verify = await wardrobe(page, path)
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  await link('白衬衫').click()
+  await link('围绕这件搭配').click()
+  await expect(page).toHaveURL('/outfits/prepare?anchor=' + garment(1).id)
+  await link('返回单品详情').click()
+  await expect(link('围绕这件搭配')).toBeVisible()
+  await link('返回衣橱').click()
+  await expect(page).toHaveURL(path)
+  await link('穿搭记录').click()
+  await link('记穿着').click()
+  await expect(page).toHaveURL(/\/collections\/manual\?date=\d{4}-\d{2}-\d{2}$/)
+  await link('返回原页面').click()
+  await expect(page).toHaveURL(/\/collections(\?|$)/)
   verify()
 })
 
 test('在列表多选，跨品类、筛选面板和刷新保留选择，浏览器返回先退出多选', async ({ page }) => {
   const verify = await wardrobe(page)
-  await button(page, '更多衣橱工具').click()
-  await page.getByRole('button', { name: /^多选衣服/ }).click()
-  await expect(button(page, '搭配')).toBeDisabled()
+  await button(page, '多选').click()
+  await expect(page.getByRole('link', { name: '手动搭配' })).toHaveAttribute(
+    'href',
+    '/collections/manual',
+  )
+  await expect(button(page, '标待洗')).toBeDisabled()
   await expect(pick(page, '示例外套')).toBeDisabled()
   await expect(pick(page, '已转赠')).toBeDisabled()
   await pick(page, '白衬衫').check()
@@ -123,7 +198,7 @@ test('在列表多选，跨品类、筛选面板和刷新保留选择，浏览�
   await button(page, '筛选').click()
   await button(page, '可穿').click()
   await button(page, '查看结果').click()
-  await expect(page).toHaveURL(/category=bottom&availability=available/)
+  await expect(page).toHaveURL(/category=bottom&wear_state=available/)
   await page.reload()
   await expect(pick(page, '牛仔裤')).toBeChecked()
   await button(page, '已选 2 件').click()
@@ -133,9 +208,8 @@ test('在列表多选，跨品类、筛选面板和刷新保留选择，浏览�
   await page.goBack()
   await expect(page.getByRole('heading', { name: '我的衣橱' })).toBeVisible()
   await expect(page).toHaveURL('/wardrobe')
-  await button(page, '更多衣橱工具').click()
-  await page.getByRole('link', { name: '洗衣清单' }).click()
-  await button(page, '只看已选（1）').click()
+  await expect(button(page, '已选 1 件')).toBeVisible()
+  await button(page, '已选 1 件').click()
   await expect(pick(page, '牛仔裤')).toBeChecked()
   verify()
 })
@@ -183,6 +257,7 @@ test('手动搭配只带入本地草稿，有旧草稿需确认，去重并保�
   await expect.poll(draft).toMatchObject({ mode: 'wear', date: '2026-01-01', notes: '出差' })
   const before = await draft()
   await page.goto('/wardrobe')
+  await expect(page.getByRole('link', { name: '继续手动搭配' })).toBeVisible()
   await button(page, '已选 1 件').click()
   await pick(page, '牛仔裤').check()
   await button(page, '搭配').click()
@@ -232,25 +307,94 @@ test('逐件核对后才提交，丢失响应时刷新不重发，重试只处�
   await button(page, '确认标为待洗').click()
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
   await page.reload()
-  await expect(button(page, '重发原批量请求')).toBeVisible()
+  await expect(button(page, '重试原操作')).toBeVisible()
   expect(posts).toHaveLength(1)
   expect(posts[0].key).toBeTruthy()
   expect(posts[0].body.items.map((item) => item.expected_version)).toEqual([2, 2])
-  await button(page, '重发原批量请求').click()
-  await expect(page.getByText('成功 1 件，未成功 1 件')).toBeVisible()
+  await button(page, '重试原操作').click()
+  await expect(page.getByText('1 件成功 · 1 件失败')).toBeVisible()
   expect(posts[1]).toEqual(posts[0])
-  await button(page, '只选未成功项，重新核对').click()
+  await page
+    .getByRole('region', { name: '批量操作结果' })
+    .getByRole('button', { name: /牛仔裤/ })
+    .click()
+  await expect(page).toHaveURL('/wardrobe/' + id(2))
+  await page.getByRole('link', { name: '返回衣橱' }).click()
+  await expect(page.getByText('1 件成功 · 1 件失败')).toBeVisible()
+  expect(posts).toHaveLength(2)
+  await button(page, '重新核对失败项').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('牛仔裤')).toBeVisible()
   await expect(dialog.getByText('白衬衫')).toHaveCount(0)
   await button(page, '确认标为待洗').click()
-  await expect(page.getByText('1 件衣服已标为待洗')).toBeVisible()
-  await button(page, '完成').click()
+  await expect(page.getByText('1 件已标为待洗')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '批量操作结果' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '我的衣橱' })).toBeVisible()
   await expect(button(page, '多选')).toBeVisible()
   await expect.poll(() => page.evaluate(() => !!history.state?.__wardrobeSheet)).toBe(false)
   expect(posts).toHaveLength(3)
   expect(posts[2].key).not.toEqual(posts[0].key)
   expect(posts[2].body.items.map((i) => i.garment_id)).toEqual([id(2)])
+  verify()
+})
+
+test('从失败明细删除单品，返回只核对剩余失败项，最后一件删掉后不再弹出旧结果', async ({ page }) => {
+  const verify = await wardrobe(page, '/wardrobe?season=summer')
+  const deleted: string[] = []
+  const batches: CareBatch[] = []
+  await page.route('**/api/v1/garments*', (route) =>
+    route.fulfill({
+      json: envelope({
+        items: [1, 2, 6].map(garment).filter((g) => !deleted.includes(g.id)),
+        next_cursor: null,
+      }),
+    }),
+  )
+  await page.route('**/api/v1/garments/*', (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    deleted.push(new URL(route.request().url()).pathname.split('/').pop()!)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/wardrobe/care/actions', (route) => {
+    const body = route.request().postDataJSON() as CareBatch
+    batches.push(body)
+    return route.fulfill({
+      json: envelope({
+        items: body.items.map((item, i) => ({
+          ...item,
+          success: i === 0,
+          changed: i === 0,
+          code: i === 0 ? 'UPDATED' : 'STATE_CONFLICT',
+          message: i === 0 ? '已处理' : '状态有变化',
+          garment: null,
+        })),
+      }),
+    })
+  })
+  await button(page, '多选').click()
+  for (const name of ['白衬衫', '牛仔裤', '衣服6']) await pick(page, name).check()
+  await button(page, '标待洗').click()
+  await button(page, '确认标为待洗').click()
+  const result = page.getByRole('region', { name: '批量操作结果' })
+  await expect(result.getByText('1 件成功 · 2 件失败')).toBeVisible()
+  for (const n of [2, 6]) {
+    await result.getByRole('button', { name: new RegExp(garment(n).name) }).click()
+    await button(page, '编辑单品信息').click()
+    await button(page, '删除这件单品').click()
+    await button(page, '确认删除单品').click()
+    await expect(page).toHaveURL('/wardrobe?season=summer')
+    await expect(result.getByText(garment(n).name)).toHaveCount(0)
+    if (n === 2) await expect(result.getByText('1 件成功 · 1 件失败')).toBeVisible()
+  }
+  await expect(button(page, '已选 0 件')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  await expect(button(page, '已选 0 件')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page, '退出多选').click()
+  await expect(button(page, '多选')).toBeVisible()
+  expect(deleted).toEqual([id(2), id(6)])
+  expect(batches).toHaveLength(1)
   verify()
 })

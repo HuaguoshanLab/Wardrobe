@@ -8,7 +8,6 @@
 .start-wardrobe-selection,
 .wardrobe-selection-heading button,
 .wardrobe-picked button,
-.quick-tag-manager button,
 .quick-pending {
   display: inline-flex;
   align-items: center;
@@ -47,10 +46,14 @@
 }
 .wardrobe-selection-heading > button:last-child {
   justify-content: flex-end;
+  min-width: 44px;
 }
 .wardrobe-selection-heading h1 button:disabled {
   color: var(--foreground);
   opacity: 1;
+}
+.wardrobe-page[data-selecting] .wardrobe-results {
+  padding-top: 10px;
 }
 .wardrobe-select-card {
   position: relative;
@@ -122,7 +125,7 @@
   border-radius: 16px;
   box-shadow: 0 -4px 22px #263e2d09;
 }
-.wardrobe-selection-actions button:not(.button) {
+.wardrobe-selection-actions :is(a, button:not(.button)) {
   flex: 1;
   min-height: 48px;
   display: flex;
@@ -142,7 +145,7 @@
   color: var(--muted);
   opacity: 0.66;
 }
-.wardrobe-selection-actions button:not(.button):enabled:is(:active, :hover),
+.wardrobe-selection-actions :is(a, button:not(.button):enabled):is(:active, :hover),
 .wardrobe-selection-heading button:enabled:is(:active, :hover),
 .start-wardrobe-selection:is(:active, :hover) {
   background: var(--soft);
@@ -224,46 +227,22 @@
 .wardrobe-quick-change .location-input input {
   width: 100%;
 }
-.quick-tag-manager {
-  margin-block: 6px;
-}
-.quick-tag-manager p {
-  margin: 0 0 10px;
-}
-.quick-tag-manager button {
-  padding-inline: 14px;
-  background: var(--soft);
-}
 .quick-pending {
   background: var(--soft);
   margin-bottom: 8px;
 }
-.care-results.quick-results {
-  padding: 0;
-  margin: 0;
-  border: 0;
+/* 矮屏横向布局允许页面滚动，多选操作始终留在可见区域。 */
+@media (min-width: 761px) and (max-height: 510px) {
+  .wardrobe-selection-actions {
+    position: sticky;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    z-index: 2;
+  }
+  .wardrobe-page[data-selecting] .wardrobe-results {
+    scroll-padding-bottom: 76px;
+  }
 }
-.quick-results .quick-done {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: 4px 0 18px;
-  color: var(--primary);
-  font-size: 17px;
-  font-weight: 600;
-}
-.quick-results .care-success-details:last-child {
-  margin-bottom: 0;
-}
-.quick-results .text-link {
-  background: transparent;
-  padding-inline: 0;
-}
-.quick-done-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
+
 @media (max-width: 760px) {
   .app-shell:has(.wardrobe-page[data-selecting]) .sidebar {
     display: none;
@@ -279,13 +258,12 @@
     border-radius: 0;
     gap: 2px;
   }
-  .wardrobe-selection-actions button:not(.button) {
+  .wardrobe-selection-actions :is(a, button:not(.button)) {
     flex-direction: column;
     gap: 3px;
     font-size: 12px;
     min-height: 56px;
   }
-  .wardrobe-results .wardrobe-summary .button,
   .start-wardrobe-selection {
     padding-inline: 3px;
   }
@@ -299,4 +277,19 @@
     font-size: 12px;
     gap: 3px;
   }
+}
+
+.wardrobe-results .wardrobe-count {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wardrobe-selection-actions > :is(a, button:not(.button)):first-child {
+  background: var(--primary);
+  color: var(--surface);
+}
+.wardrobe-selection-actions > :is(a, button:not(.button)):first-child:is(:active, :hover) {
+  background: var(--primary-hover);
 }

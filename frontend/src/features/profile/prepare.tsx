@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { PageHeader } from '../../components/ui/page-header'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams, useLocation } from 'react-router'
@@ -7,12 +8,11 @@ import { useWearablePreview } from '../wardrobe'
 import { useLocalDay } from './use-local-day'
 import { citySchema, getLocation } from './api'
 import { ConditionsPanel } from './conditions'
-import { WeatherSummary } from './weather-summary'
-import { WeatherPanel } from './weather'
 import './profile.css'
 
 export function ConditionsPage() {
   const { sessionId } = useParams()
+  const [templateSlot, setTemplateSlot] = useState<HTMLDivElement | null>(null)
   const outfits = useOutfits(sessionId, true)
   const [params, setParams] = useSearchParams()
   const navigation = useLocation()
@@ -21,11 +21,6 @@ export function ConditionsPage() {
     ? (outfits.session?.locked_garment_ids[0] ?? null)
     : null
   const anchor = useAnchor(requestedAnchor ?? seedAnchor)
-  const usageReturn =
-    typeof navigation.state?.usageReturn === 'string' &&
-    /^\/wardrobe\/usage(?:\?|$)/.test(navigation.state.usageReturn)
-      ? (navigation.state.usageReturn as string)
-      : null
   const garmentId = navigation.state?.garmentReturnId
   const garmentReturn =
     typeof garmentId === 'string' && /^[a-f0-9-]{36}$/i.test(garmentId)
@@ -52,13 +47,15 @@ export function ConditionsPage() {
         title="搭配条件"
         backInHistory={!!garmentReturn}
         backState={garmentReturn ? navigation.state?.garmentState : undefined}
-        backTo={garmentReturn ?? usageReturn ?? (sessionId ? `/outfits/${sessionId}` : '/')}
-        backLabel={garmentReturn ? '返回单品详情' : usageReturn ? '返回穿着统计' : '返回穿搭'}
-      />
+        backTo={garmentReturn ?? (sessionId ? `/outfits/${sessionId}` : '/')}
+        backLabel={garmentReturn ? '返回单品详情' : '返回穿搭'}
+      >
+        <div className="condition-template-slot" ref={setTemplateSlot} />
+      </PageHeader>
       <AnchorNotice
         anchor={anchor}
         busy={outfits.busy}
-        returnTo={usageReturn ?? '/wardrobe/usage'}
+        returnTo="/wardrobe"
         onRemove={() => {
           if (requestedAnchor !== null) {
             const next = new URLSearchParams(params)
@@ -80,6 +77,7 @@ export function ConditionsPage() {
             <ConditionsPanel
               key={`${key}.${outfits.session?.id ?? 'none'}`}
               storageKey={`${key}.${outfits.session?.id ?? 'none'}`}
+              templateSlot={templateSlot}
               templateContext={`城市（${city?.name ?? '未设置'}）、日期（${date}）、天气、季节及 ${requestedAnchor ? 1 : (outfits.session?.locked_garment_ids.length ?? 0)} 件单品锁定`}
               onGenerate={(requirements) => {
                 if (!anchor.blocked) outfits.generate(requirements, requestedAnchor ?? undefined)
@@ -99,14 +97,7 @@ export function ConditionsPage() {
                     }
                   : undefined
               }
-              weather={
-                <WeatherPanel
-                  key={key}
-                  city={city}
-                  draftKey={`${key}.${outfits.session?.id ?? 'none'}`}
-                />
-              }
-              weatherSummary={<WeatherSummary city={city} />}
+              city={city}
             />
           </div>
           <OutfitStatus controller={outfits} compact />

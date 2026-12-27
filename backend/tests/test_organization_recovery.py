@@ -2,49 +2,57 @@
 
 import importlib.util
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select, text
 from test_backups import confirm, controls, export, validate  # noqa: F401
-from test_inventory import demand, prepare, save
-from test_organization import board, decide, preview, process
+from test_lifecycle import act
 from test_outfits import client, wardrobe  # noqa: F401
-from test_supply import associate, make
 
 from app.backup import control, database, workflow
-from app.db.organization import OrganizationDecision
+from app.db.inventory import InventoryDemand, InventoryPlan
+from app.db.organization import OrganizationDecision, SupplyLink, SupplyPlan, SupplySource
 from app.db.session import get_engine, session_factory
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("wardrobe")]
 
 
 def test_w3_full_restore_sources_partial_links_decisions_and_events(wardrobe):  # noqa: F811
-    prepare(wardrobe)
-    row = demand(lower=0, upper=0)
-    save([row])
-    plan = make(source_ids=[row["id"]])
-    assert associate(plan, wardrobe[0]).status_code == 200
-    c = board()["candidates"][0]
-    assert decide(c, "keep").status_code == 200
-    other = next(g for g in wardrobe[:2] if str(g) != c["garment_id"])
-    assert process(other, preview(other)).status_code == 200
-    supply_before = client.get(f"/api/v1/supply-plans/{plan['id']}").json()["data"]
-    decisions_before = board("all")["candidates"]
+    gid = wardrobe[0]
+    demand_id, plan_id = uuid4(), uuid4()
+    snapshot = {"name": "历史衣服"}
+    with session_factory().begin() as db:
+        db.add(InventoryPlan(season="spring"))
+        db.add(SupplyPlan(id=plan_id, name="历史添置", quantity=2))
+        db.flush()
+        db.add(InventoryDemand(id=demand_id, season="spring", position=0, spec={"category": "top"}))
+        db.flush()
+        db.add(SupplySource(plan_id=plan_id, demand_id=demand_id, snapshot=snapshot))
+        db.add(SupplyLink(plan_id=plan_id, garment_id=gid, snapshot=snapshot))
+        db.add(
+            OrganizationDecision(
+                garment_id=gid, reason_key="manual", reason="历史决定", state="keep", note="纪念"
+            )
+        )
+    assert act(wardrobe[1], "retire", {"exit_reason": "sold"}).status_code == 200
     _, path = export()
     staged = validate(path)
     assert staged.status == "ready", staged.message
-    save([])
     with session_factory().begin() as db:
         db.scalar(
             select(OrganizationDecision).where(OrganizationDecision.state == "keep")
         ).note = "changed"
     workflow.process(confirm(staged))
     assert control.require(staged.restore_id).status == "succeeded"
-    assert client.get(f"/api/v1/supply-plans/{plan['id']}").json()["data"] == supply_before
-    assert board("all")["candidates"] == decisions_before
+    with session_factory()() as db:
+        assert db.get(SupplyPlan, plan_id).quantity == 2
+        assert db.get(SupplySource, (plan_id, demand_id)).snapshot == snapshot
+        assert db.get(SupplyLink, (plan_id, gid)).snapshot == snapshot
+        assert db.scalar(select(OrganizationDecision)).note == "纪念"
+    assert client.get(f"/api/v1/supply-plans/{plan_id}").status_code == 404
     data_file = path.parent / "w3-roundtrip.json"
     database.export_data(data_file)
     data = database.load_data(data_file)

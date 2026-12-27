@@ -4,13 +4,7 @@ import { z } from 'zod'
 import type { components } from '../../generated/api'
 import { ApiError } from '../../lib/http'
 import { useOperation } from '../../lib/use-operation'
-import {
-  attributesSchema,
-  garmentDetailSchema,
-  getGarment,
-  type Attributes,
-  type GarmentDetail,
-} from './api'
+import { attributesSchema, garmentSchema, getGarment, type Attributes, type Garment } from './api'
 import { wearState } from './garment-summary'
 import { today } from './lifecycle-api'
 
@@ -25,26 +19,15 @@ const editSchema = z.object({
       after_repair: z.enum(['good', 'worn', 'damaged']).optional(),
     })
     .optional(),
-  decision: z
-    .object({
-      expected_version: z.int(),
-      state: z.enum(['keep', 'observe', 'pending', 'undecided']),
-      note: z.string(),
-    })
-    .optional(),
   occurred_on: z.string(),
   reason: z.string(),
 })
 type Draft = z.infer<typeof editSchema>
 export type WearChange = NonNullable<Draft['wear']>
-export function currentWear(item: GarmentDetail): WearChange['state'] {
+export function currentWear(item: Garment): WearChange['state'] {
   const state = wearState(item)
   if (state === 'retired') return 'unavailable'
   return state === 'unavailable' && item.lifecycle.unavailable_reason === 'other' ? 'other' : state
-}
-type Decision = NonNullable<Draft['decision']>
-export function needsReason(state: Decision['state']) {
-  return state === 'keep' || state === 'pending'
 }
 type DetailField =
   | 'condition'
@@ -57,7 +40,7 @@ type DetailField =
   | 'notes'
   | 'subtype_id'
 type Session = {
-  base: GarmentDetail
+  base: Garment
   draft: Draft
   locationFirst: boolean
   statusOnly: boolean
@@ -66,23 +49,7 @@ type Session = {
   instant?: boolean
 }
 
-export function manualChoice(item: GarmentDetail, wear?: WearChange): Decision {
-  const entry = item.manual_decision
-  // Without an explicit new intent the server moves existing reasons into repair,
-  // then back to observation on completion.
-  if (entry && wear?.state === 'repair')
-    return { expected_version: entry.version, state: 'undecided', note: '' }
-  if (wear && currentWear(item) === 'repair' && entry?.state === 'repair')
-    return { expected_version: entry.version, state: 'observe', note: entry.note }
-  const active =
-    entry && (entry.state === 'observe' || entry.state === 'pending' || entry.state === 'keep')
-  return {
-    expected_version: entry?.version ?? 0,
-    state: active ? (entry.state as Decision['state']) : 'undecided',
-    note: active ? entry.note : '',
-  }
-}
-function initial(item: GarmentDetail): Draft {
+function initial(item: Garment): Draft {
   return {
     expected_version: item.version,
     changes: {},
@@ -91,10 +58,10 @@ function initial(item: GarmentDetail): Draft {
     reason: '',
   }
 }
-function original(item: GarmentDetail, key: DetailField) {
+function original(item: Garment, key: DetailField) {
   return key === 'subtype_id' ? item.subtype_id : item.lifecycle[key]
 }
-function mergeField(base: GarmentDetail, draft: Draft, key: DetailField, value: string | null) {
+function mergeField(base: Garment, draft: Draft, key: DetailField, value: string | null) {
   const details = { ...draft.details }
   if (value === original(base, key)) delete details[key]
   else details[key] = value
@@ -111,39 +78,29 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
   const op = useOperation(
     `garment-edit.${id}`,
     (data) => {
-      const parsed = garmentDetailSchema.safeParse(data)
+      const parsed = garmentSchema.safeParse(data)
       if (parsed.success && parsed.data.id === id) {
-        // A retry can return an old receipt. Prefer the fresh detail fetched by useOperation.
+        // 重试可能返回旧回执，保留已读到的较新版本。
         const item = parsed.data
-        client.setQueryData<GarmentDetail>(['garment', id], (old) =>
-          old &&
-          (old.version > item.version ||
-            (old.version === item.version &&
-              (old.manual_decision?.version ?? 0) > (item.manual_decision?.version ?? 0)))
-            ? old
-            : item,
+        client.setQueryData<Garment>(['garment', id], (old) =>
+          old && old.version > item.version ? old : item,
         )
       }
       setSession(null)
       setIssue('')
-      const updated = client.getQueryData<GarmentDetail>(['garment', id])
+      const updated = client.getQueryData<Garment>(['garment', id])
       if (session?.statusOnly && updated) {
         const wear = currentWear(updated)
         if (wear !== currentWear(session.base)) {
-          if (wear === 'washing') return onSaved('已加入洗衣清单')
+          if (wear === 'washing') return onSaved('已标为待洗')
           if (wear === 'available') return onSaved('已恢复可穿')
           if (wear === 'unavailable' || wear === 'other') return onSaved('已设为暂不可用')
-        }
-        const intent = updated.manual_decision?.state
-        if (intent !== session.base.manual_decision?.state) {
-          if (intent === 'observe') return onSaved('已设为继续观察')
-          if (intent === 'undecided') return onSaved('已撤销整理意向')
         }
       }
       onSaved('已保存')
     },
     (value) => {
-      const parsed = garmentDetailSchema.safeParse(value)
+      const parsed = garmentSchema.safeParse(value)
       return parsed.success && parsed.data.id === id
     },
   )
@@ -151,16 +108,15 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
   const hasDetails =
     !!draft &&
     (!!draft.wear || Object.keys(draft.details).length > 0 || draft.subtype_name !== undefined)
-  const editingItem = hasDetails || (!!draft && Object.keys(draft.changes).length > 0)
-  const dirty = editingItem || !!draft?.decision
-  // A date or note cannot be saved alone. Keep it if the user reselects the original state.
+  const dirty = hasDetails || (!!draft && Object.keys(draft.changes).length > 0)
+  // 补记的日期和原因不能单独保存，改回原状态时保留草稿。
   const recordNeedsWear =
     !!session?.statusOnly &&
     !session.draft.wear &&
     (!!session.draft.reason || session.draft.occurred_on !== session.openedOn)
   const rejected = op.error instanceof ApiError && [400, 409, 422].includes(op.error.status)
   const open = (
-    item: GarmentDetail,
+    item: Garment,
     locationFirst = false,
     trigger?: HTMLElement,
     statusOnly = false,
@@ -185,7 +141,7 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
       locationFirst,
     })
   }
-  const change = (fn: (draft: Draft, base: GarmentDetail) => Draft) => {
+  const change = (fn: (draft: Draft, base: Garment) => Draft) => {
     setIssue('')
     notify('')
     setSession((prev) =>
@@ -221,45 +177,14 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
       delete next.subtype_name
       return mergeField(base, next, 'subtype_id', value || null)
     })
-  // Only explicit taps in the status sheet may send a single change immediately.
-  // Never submit through a refetch, restoring a draft or typing in a note.
-  const sendInstant = (patch: { wear: WearChange } | { decision: Decision }) => {
+  // 仅在状态面板中明确点选后写入，恢复草稿和刷新不提交。
+  const sendInstant = (patch: { wear: WearChange }) => {
     if (!session?.statusOnly || op.busy || reading) return
     const next = { ...initial(session.base), ...patch }
     setIssue('')
     notify('')
     setSession({ ...session, draft: next, instant: true })
     op.send(path, 'POST', next satisfies components['schemas']['GarmentEdit'])
-  }
-  const setChoice = (
-    patch: Pick<Decision, 'state'> | Pick<Decision, 'note'>,
-    immediate = false,
-  ) => {
-    if (!session || !draft || op.busy || reading) return
-    const before = manualChoice(session.base, draft.wear)
-    const selected = draft.decision ?? before
-    const decision = { ...selected, ...patch }
-    if ('state' in patch) {
-      if (patch.state === selected.state) return
-      // A reason belongs to its intent. Reselecting the saved intent restores its own note.
-      decision.note = patch.state === before.state ? before.note : ''
-      if (
-        immediate &&
-        session.statusOnly &&
-        !editingItem &&
-        !recordNeedsWear &&
-        patch.state !== before.state &&
-        !needsReason(patch.state)
-      ) {
-        sendInstant({ decision })
-        return
-      }
-    }
-    change((d) => ({
-      ...d,
-      decision:
-        decision.state === before.state && decision.note === before.note ? undefined : decision,
-    }))
   }
   const setWear = (state: WearChange['state'], immediate = false) => {
     if (!session || !draft || op.busy || reading) return
@@ -302,23 +227,14 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
         if (!prev) return null
         const draft = { ...prev.draft, expected_version: base.version }
         if (base.ownership === 'retired') {
-          // A concurrent exit makes these controls unavailable, including in the full editor.
+          // 并发退出衣橱后，完整编辑器也不能再写入这些状态。
           delete draft.wear
-          delete draft.decision
           draft.details = { ...draft.details }
           for (const key of ['condition', 'fit', 'storage', 'location']) delete draft.details[key]
         }
         if (draft.wear) {
           if (currentWear(base) === draft.wear.state) draft.wear = undefined
           else if (currentWear(base) !== 'repair') draft.wear = { state: draft.wear.state }
-        }
-        if (draft.decision) {
-          // A reason belongs to the selected decision. Rebase the pair together.
-          const current = manualChoice(base, draft.wear)
-          draft.decision =
-            draft.decision.state === current.state && draft.decision.note === current.note
-              ? undefined
-              : { ...draft.decision, expected_version: current.expected_version }
         }
         return { ...prev, base, draft, instant: false }
       })
@@ -350,9 +266,8 @@ export function useItemEditor(id: string, notify: (text: string) => void, onSave
     },
     busy: reading || op.busy,
     setField,
-    setChoice,
     repairTransition,
-    openStatus: (item: GarmentDetail, trigger: HTMLElement, complete = false) =>
+    openStatus: (item: Garment, trigger: HTMLElement, complete = false) =>
       open(item, false, trigger, true, complete),
     setWear,
     setRepairResult: (after_repair: WearChange['after_repair']) =>

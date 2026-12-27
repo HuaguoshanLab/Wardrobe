@@ -37,6 +37,54 @@ def place(ids, values):
             g.lifecycle = {**g.lifecycle, "location": value}
 
 
+def test_card_state_matches_locations_before_paging_and_excludes_retired(wardrobe):  # noqa: F811
+    place(wardrobe, ["内柜", "外柜", "内柜", "外柜", "外柜", "内柜"])
+    with session_factory().begin() as db:
+        for n, reason in enumerate(["washing", "repair", None, "other", "washing", "washing"]):
+            item = db.get(Garment, wardrobe[n])
+            item.lifecycle = {**item.lifecycle, "unavailable_reason": reason}
+            item.attributes = {
+                **item.attributes,
+                "availability": "available" if n == 4 else "unavailable",
+            }
+            if n == 5:
+                item.ownership = "retired"
+    for state, expected in {
+        "available": [4],
+        "washing": [0],
+        "repair": [1],
+        "unavailable": [2, 3],
+    }.items():
+        scope = dict(wear_state=state, ownership="all")
+        page = garments(**scope, limit=1)
+        rows = page["items"]
+        while page["next_cursor"]:
+            page = garments(**scope, limit=1, cursor=page["next_cursor"])
+            rows += page["items"]
+        assert {g["id"] for g in rows} == {str(wardrobe[n]) for n in expected}
+        summary = locations(**scope)
+        assert summary["total_garments"] == len(expected)
+        for entry in summary["items"]:
+            filtered = garments(**scope, location_mode="named", location=entry["location"])
+            assert len(filtered["items"]) == entry["count"]
+
+    # 旧接口的二值筛选仍包含待洗、维修和一般不可用。
+    assert len(garments(availability="unavailable")["items"]) == 4
+    assert locations(availability="unavailable")["total_garments"] == 4
+    for path in [ROOT, "/api/v1/garments"]:
+        assert client.get(path, params={"wear_state": "invalid"}).status_code == 422
+
+
+def test_garment_search_is_literal_for_both_lists(wardrobe):  # noqa: F811
+    with session_factory().begin() as db:
+        for gid, name in zip(wardrobe[:2], ["100%_棉\\A", "100纯棉A"], strict=True):
+            g = db.get(Garment, gid)
+            g.attributes = {**g.attributes, "name": name}
+    for q in ["%", "_", "\\", " 100%_棉\\a "]:
+        assert [g["id"] for g in garments(q=q)["items"]] == [str(wardrobe[0])]
+        assert locations(q=q)["total_garments"] == 1
+
+
 def test_normalized_counts_exact_filter_and_legacy_text_unchanged(wardrobe):  # noqa: F811
     values = [None, "", "\t\u3000\xa0", " 衣柜 A\n", "衣柜 A", "衣柜A"]
     place(wardrobe, values)

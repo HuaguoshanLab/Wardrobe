@@ -72,16 +72,6 @@
 .today-setup .profile-panel {
   margin: 0;
 }
-.panel.weather-panel {
-  background: #edf2e7;
-  border-color: #d9e2d1;
-}
-.weather-panel h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
 .weather-readings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -175,6 +165,6 @@
   overflow-wrap: normal;
 }
 .weather-panel .weather-credit {
-  margin-bottom: 0;
+  margin: 0;
   font-size: 12px;
 }

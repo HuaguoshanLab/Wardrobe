@@ -40,7 +40,7 @@ uv run alembic check
 
 initialize 顺序执行 Alembic upgrade head、Checkpointer setup 和一次性示例播种，可重复执行。业务迁移位于 migrations/，检查点使用独立 checkpoints schema。不要在 API/worker 普通启动时执行 setup 或 create_all。
 
-新增业务迁移时同步就绪检查的 revision 判定；已执行迁移不能直接改写。当前 head 为 0015_reference；模板及当前备份兼容约定见 [P7.7](../docs/P7-7.md)；穿后反馈及备份约定见 [P7.3](../docs/P7-3.md)；手动来源及原子穿着提交、旧版本兼容和恢复限制见 [P7.1](../docs/P7-1.md)；W4 追加整理会话、核对与动作回执，恢复和总结约定见 [W4](../docs/W4.md)；W3 追加补充计划、来源、核销关联和整理决定，跨季退出确认及备份约定见 [W3](../docs/W3.md)；W2 追加季节目标、需求行与子类启用状态，统计/影响/备份约定见 [W2](../docs/W2.md)；W1 生命周期见 [W1](../docs/W1.md)；P6 识别账本和不确定性提示保留；既有迁移、快照和调用记录保留。
+新增迁移时同步就绪检查，已执行的迁移不可改写。当前 head 为 `0015_reference`。保留既有迁移、照片、历史快照和调用记录。旧整理表只参与备份恢复，详见[数据模型](../ARCHITECTURE.md)和[单品档案](../docs/W1.md)。
 
 ## 验证
 
@@ -108,11 +108,11 @@ P7.2 穿搭轮换已实现：模式、实际记录统计、任务冻结、结果
 
 P7.3：穿后反馈、父记录锁/幂等、迁移 `0012_wear_feedback` 及备份兼容见 [P7.3](../docs/P7-3.md)。独立验证配置为 `scripts/compose.p7-3.json`（项目 wardrobe-p7-3，8103），测试数据库与浏览器及正式数据库分离；实际证据见 [阶段记录](../docs/history/2026-10-30-p7-3.md)。
 
-P7.4：`GET /wardrobe/usage` 只读完整聚合与分页，W1 共用去重逻辑；指定单品在显式生成时创建初始锁定，旧回执保持兼容。无新增迁移，协议和验证见 [P7.4](../docs/P7-4.md)。独立栈 `scripts/compose.p7-4.json` 使用 8104 与 Fake Provider，业务浏览器和 pytest 数据库相互隔离。
+[P7.4 围绕单品搭配](../docs/P7-4.md) 仅在显式生成时创建初始锁定。单品档案按日期去重穿着记录。独立统计接口已下线。
 
-P7.5：`GET /wardrobe/care` 提供洗衣/可穿/全部清单；`POST /wardrobe/care/actions` 组合 W1 和基础属性校验，最多 20 件、逐项结果及整批/单项幂等回执，无新增迁移。契约与保留数据发布证据见 [P7.5](../docs/P7-5.md)。隔离测试使用 `docker compose -f scripts/compose.p7-5.json run --rm test pytest -q`（在根目录运行；先启动独立 db 并建立 `regression_suite_test`）。
+`GET /garments` 和 `GET /wardrobe/locations` 共用[筛选契约](../docs/CONTRACTS.md#衣橱列表与位置查询)。[多选](../docs/P7-5.md)通过 `POST /wardrobe/care/actions` 逐件处理洗衣、标签和位置，每批最多 20 件。退出与撤销使用[单品档案接口](../docs/W1.md)。
 
-P7.6：`GET /wardrobe/locations` 提供完整位置聚合、字面搜索及分页；`GET /garments` 支持位置精确/未填写/全部真实范围。W1 显式保存位置才去首尾空白，无新表或迁移。契约见 [P7.6](../docs/P7-6.md)。独立 Fake 栈 `scripts/compose.p7-6.json` 使用 8106，pytest 使用 `regression_suite_test`；与 P7.5 相同的启动步骤替换 Compose 文件即可。
+位置查询支持名称搜索和分页，单品列表可精确匹配位置、查找未填写位置，或显示全部非示例单品。只有显式保存才修改位置。契约见[位置查询](../docs/P7-6.md)，用例见[位置与状态测试](tests/test_locations.py)。在仓库根目录运行 `make verify` 验证接口与跨端行为。
 
 P7.7：常用条件模板独立持久化，提供版本和幂等增删改、失效引用提示及完整备份恢复。行为见 [P7.7](../docs/P7-7.md)。独立 Fake 栈 `scripts/compose.p7-7.json` 使用 8107，pytest 使用 `regression_suite_test`；沿用 P7.5 启动步骤并替换 Compose 文件。新迁移仅新增模板表，旧版备份须由匹配的旧应用恢复。
 

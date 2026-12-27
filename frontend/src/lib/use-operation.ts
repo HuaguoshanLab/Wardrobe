@@ -25,7 +25,26 @@ export function useOperation(
   const client = useQueryClient()
   const [pending, setPending] = useState<Operation | null>(() => {
     try {
-      return operationSchema.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'))
+      const operation = operationSchema.parse(
+        JSON.parse(localStorage.getItem(storageKey) ?? 'null'),
+      )
+      // 下线的整理请求不能阻塞单品编辑，也不能以新操作的名义重发。
+      if (operation.path.startsWith('/organization/')) return null
+      const { body, path } = operation
+      if (
+        path.startsWith('/garments/') &&
+        body &&
+        typeof body === 'object' &&
+        !Array.isArray(body)
+      ) {
+        if (path.endsWith('/edit') && body.decision != null) return null
+        if (
+          path.endsWith('/lifecycle') &&
+          (body.action === 'decision' || body.impact_token != null)
+        )
+          return null
+      }
+      return operation
     } catch {
       return null
     }

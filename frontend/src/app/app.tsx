@@ -1,7 +1,17 @@
 import { installSheetHistory } from '../components/ui/sheet-history'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Outlet, createBrowserRouter, Link, useLocation, ScrollRestoration } from 'react-router'
+import {
+  Outlet,
+  createBrowserRouter,
+  replace,
+  type LoaderFunctionArgs,
+  Link,
+  Navigate,
+  useLocation,
+  ScrollRestoration,
+} from 'react-router'
+import { z } from 'zod'
 import { ArrowUpRight, CalendarDays, Settings2, Shirt, Sparkles } from 'lucide-react'
 import hanger from './hanger.svg'
 import './wardrobe.css'
@@ -131,9 +141,21 @@ function Planned({ title, description }: { title: string; description: string })
 
 installSheetHistory()
 
+// 旧工具名与单品详情使用同一层路径，确认是单品 ID 后才能请求详情。
+const garmentId = z.uuid()
+function requireGarmentId({ params }: LoaderFunctionArgs) {
+  return garmentId.safeParse(params.id).success ? null : replace('/wardrobe')
+}
+
 export const router = createBrowserRouter([
   {
     Component: Shell,
+    hydrateFallbackElement: (
+      <div className="app-opening" role="status">
+        <img src={hanger} width={36} height={36} alt="" />
+        正在加载…
+      </div>
+    ),
     errorElement: (
       <div className="planned">
         <h1>页面暂时无法显示</h1>
@@ -156,33 +178,9 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('../features/travel/page')).TravelPage }),
       },
       {
-        path: 'wardrobe/care',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/care/page')).CarePage,
-        }),
-      },
-      {
-        path: 'wardrobe/usage',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/usage/page')).UsagePage,
-        }),
-      },
-      {
         path: 'collections/wear/:recordId/feedback',
         lazy: async () => ({
           Component: (await import('../features/collections/feedback/page')).FeedbackPage,
-        }),
-      },
-      {
-        path: 'wardrobe/seasonal',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/seasonal/list')).SeasonalList,
-        }),
-      },
-      {
-        path: 'wardrobe/seasonal/:id',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/seasonal/page')).SeasonalPage,
         }),
       },
       {
@@ -232,13 +230,19 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./settings')).ServiceSettings }),
       },
       {
+        path: 'wardrobe/*',
+        element: <Navigate to="/wardrobe" replace />,
+      },
+      {
         path: 'wardrobe/:id/lifecycle',
+        loader: requireGarmentId,
         lazy: async () => ({
           Component: (await import('../features/wardrobe/lifecycle-page')).LifecyclePage,
         }),
       },
       {
         path: 'wardrobe/:id',
+        loader: requireGarmentId,
         lazy: async () => ({ Component: (await import('../features/wardrobe/page')).GarmentPage }),
       },
       {
@@ -248,51 +252,6 @@ export const router = createBrowserRouter([
       {
         path: 'imports/:id',
         lazy: async () => ({ Component: (await import('../features/imports/review')).ReviewPage }),
-      },
-      {
-        path: 'wardrobe/organization',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/organization/page')).OrganizationPage,
-        }),
-      },
-      {
-        path: 'wardrobe/organization/plans/:id',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/organization/supply-detail'))
-            .SupplyDetailPage,
-        }),
-      },
-      {
-        path: 'wardrobe/organization/plans/:id/edit',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/organization/supply-editor'))
-            .SupplyEditorPage,
-        }),
-      },
-      {
-        path: 'wardrobe/organization/garments/:id',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/organization/decision-page')).DecisionPage,
-        }),
-      },
-      {
-        path: 'wardrobe/inventory',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/inventory/page')).InventoryPage,
-        }),
-      },
-      {
-        path: 'wardrobe/inventory/subtypes',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/inventory/subtypes'))
-            .InventorySubtypesPage,
-        }),
-      },
-      {
-        path: 'wardrobe/inventory/:season/edit',
-        lazy: async () => ({
-          Component: (await import('../features/wardrobe/inventory/editor')).InventoryEditorPage,
-        }),
       },
       {
         path: 'wardrobe',

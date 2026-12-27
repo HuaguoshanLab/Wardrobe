@@ -5,9 +5,10 @@ import { api } from '../../lib/http'
 import { Button } from '../../components/ui/button'
 import { Sheet } from '../../components/ui/sheet'
 import { getTags, tagSchema } from './api'
+import './tags.css'
 
 type Tag = { id: string; name: string; version: number }
-export function Tags() {
+export function Tags({ onDeleted }: { onDeleted?: (id: string) => void }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [discard, setDiscard] = useState(false)
   const [open, setOpen] = useState(false)
@@ -35,6 +36,7 @@ export function Tags() {
       }
     },
     onSuccess: () => {
+      if (mode === 'delete' && selected) onDeleted?.(selected.id)
       setName('')
       setSelected(null)
       setMode('list')
@@ -73,7 +75,7 @@ export function Tags() {
           }
         }}
         trigger={
-          <button type="button" ref={triggerRef}>
+          <button type="button" className="tag-manager-trigger" ref={triggerRef}>
             <TagsIcon size={18} aria-hidden="true" />
             管理标签
           </button>
@@ -153,7 +155,6 @@ export function Tags() {
           )}
           {mode === 'list' && (
             <>
-              <p className="muted">用自己的标签整理衣服，筛选时更容易找到。</p>
               {tags.isPending && <p role="status">正在读取标签…</p>}
               {tags.error && (
                 <p role="alert">
@@ -200,7 +201,7 @@ export function Tags() {
       </Sheet>
       <Sheet
         title="放弃未保存的标签？"
-        trigger={<span hidden />}
+        trigger={<button hidden type="button" />}
         finalFocus={() => (open ? true : triggerRef.current)}
         open={discard}
         onOpenChange={setDiscard}

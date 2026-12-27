@@ -29,7 +29,6 @@ FIELDS = {
     "availability": {"availability", "unavailable_reason"},
     "repair_start": set(),
     "repair_complete": {"condition", "availability", "unavailable_reason"},
-    "decision": {"decision", "decision_reason"},
     "retire": {"exit_reason"},
     "restore": {"availability", "unavailable_reason"},
     "correct": set(),
@@ -46,17 +45,17 @@ def apply_in(
     garment_id: UUID,
     payload: LifecycleInput,
     key: str,
-    *,
-    sync_decisions: bool = True,
-    impact_checked: bool = False,
 ) -> GarmentView:
     operation = f"lifecycle:{garment_id}"
-    digest, old = receipt(db, operation, key, payload.model_dump(mode="json"))
+    body = payload.model_dump(mode="json")
+    if not payload.confirm_retirement:
+        # 兼容历史单品操作和批量待洗的幂等回执。
+        del body["confirm_retirement"]
+        body["impact_token"] = None
+    digest, old = receipt(db, operation, key, body)
     if old:
         return GarmentView.model_validate(old.response)
-    result = apply_action(
-        db, garment_id, payload, sync_decisions=sync_decisions, impact_checked=impact_checked
-    )
+    result = apply_action(db, garment_id, payload)
     save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
     return result
 
@@ -65,15 +64,8 @@ def apply_action(
     db: Session,
     garment_id: UUID,
     payload: LifecycleInput,
-    *,
-    sync_decisions: bool = True,
-    impact_checked: bool = False,
 ) -> GarmentView:
     """Apply one event within the caller's transaction and idempotency boundary."""
-    if payload.action == "retire" and not impact_checked:
-        from app.services.organization_process import lock_inventory
-
-        lock_inventory(db)
     garment = find_garment(db, garment_id, lock=True)
     if garment.version != payload.expected_version:
         raise AppError("VERSION_CONFLICT", "单品已更新，请保留草稿并读取最新版本")
@@ -93,11 +85,13 @@ def apply_action(
         raise AppError("INVALID_EVENT", "请关联原始记录，而非另一条更正", 422)
     if garment.ownership == "retired" and action not in {"restore", "correct", "profile"}:
         raise AppError("GARMENT_RETIRED", "单品已退出，误操作请先撤销退出")
-    if action == "retire" and not impact_checked:
-        from app.services.organization_process import impact
-
-        if not payload.impact_token or impact(db, garment_id).token != payload.impact_token:
-            raise AppError("IMPACT_CHANGED", "衣橱或目标已变化，请重新读取退出影响并确认")
+    if action == "retire":
+        if garment.is_demo:
+            raise AppError("INVALID_GARMENT", "示例单品不能退出衣橱", 422)
+        if not payload.confirm_retirement:
+            raise AppError("CONFIRM_REQUIRED", "请确认退出衣橱", 422)
+    elif payload.confirm_retirement:
+        raise AppError("INVALID_ACTION", "仅退出衣橱时需要确认", 422)
     before = state(garment)
     profile = dict(garment.lifecycle)
     availability = garment.attributes.get("availability", "available")
@@ -150,8 +144,6 @@ def apply_action(
             raise AppError("INVALID_ACTION", "撤销退出需重新确认可用性", 422)
         garment.ownership = "owned"
         changes.update(exit_reason=None, exited_on=None)
-    if action == "decision" and changes.get("decision") != profile.get("decision"):
-        profile["decision_reason"] = ""
     if (
         action == "restore"
         and profile.get("exited_on")
@@ -186,16 +178,6 @@ def apply_action(
         payload.related_event_id,
     )
     db.flush()
-    if sync_decisions and action in {
-        "decision",
-        "repair_start",
-        "repair_complete",
-        "retire",
-        "restore",
-    }:
-        from app.services.organization_decisions import sync_lifecycle
-
-        sync_lifecycle(db, garment, action)
     return garment_view(garment)
 
 

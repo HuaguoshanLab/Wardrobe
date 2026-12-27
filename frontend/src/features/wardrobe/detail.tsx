@@ -6,18 +6,13 @@ import { Button } from '../../components/ui/button'
 import { Sheet } from '../../components/ui/sheet'
 import { waitForSheetCleanup } from '../../components/ui/sheet-history'
 import { PageHeader } from '../../components/ui/page-header'
-import { api } from '../../lib/http'
-import {
-  deleteGarment,
-  garmentSchema,
-  getGarment,
-  type Attributes,
-  type GarmentDetail,
-} from './api'
+import { api, ApiError } from '../../lib/http'
+import { deleteGarment, garmentSchema, getGarment, type Attributes } from './api'
 import { ItemEditorForm, ItemEditorFeedback } from './item-editor'
 import { useItemEditor } from './use-item-editor'
 import { GarmentImage } from './image'
-import { careReturn, garmentReturn } from './return-context'
+import { garmentReturn, wardrobeReturn } from './return-context'
+import { forgetDeletedSelection } from './care/state'
 import { garmentSummary } from './garment-summary'
 import { DetailActions, DetailManagement } from './detail-actions'
 import { DetailFacts, DetailIdentity, useDetailInfo } from './detail-info'
@@ -34,7 +29,8 @@ export function GarmentPage() {
 function GarmentDetail({ id }: { id: string }) {
   const state = useLocation().state
   const { to: returnTo, label: backLabel } = garmentReturn(state)
-  const backInHistory = typeof state?.wardrobeSearch === 'string' || !!careReturn(state)
+  const backInHistory =
+    typeof state?.wardrobeSearch === 'string' || !!wardrobeReturn(state, 'selectionReturn')
   const navigate = useNavigate()
   const client = useQueryClient()
   const query = useQuery({
@@ -43,7 +39,8 @@ function GarmentDetail({ id }: { id: string }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
-  const item = query.data
+  const missing = query.error instanceof ApiError && query.error.status === 404
+  const item = missing ? undefined : query.data
   const info = useDetailInfo(item)
   const [discard, setDiscard] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -61,10 +58,7 @@ function GarmentDetail({ id }: { id: string }) {
         body: JSON.stringify({ expected_version: version, changes: value }),
       }),
     onSuccess: (updated) => {
-      client.setQueryData<GarmentDetail>(['garment', id], (old) => ({
-        ...updated,
-        manual_decision: old?.manual_decision ?? null,
-      }))
+      client.setQueryData(['garment', id], updated)
       void client.invalidateQueries({ queryKey: ['garments'] })
       setNotice('已保存')
     },
@@ -73,6 +67,8 @@ function GarmentDetail({ id }: { id: string }) {
     mutationFn: () => deleteGarment(item!),
     onSuccess: () => {
       setDeleting(false)
+      forgetDeletedSelection(id)
+      client.removeQueries({ queryKey: ['garment', id] })
       editor.reset()
       void client.invalidateQueries({ queryKey: ['garments'] })
     },
@@ -86,7 +82,7 @@ function GarmentDetail({ id }: { id: string }) {
     remove.isPending
   const blocker = useBlocker(dirty || saving)
   useEffect(() => {
-    // A reload closes local panels but can leave their same-URL browser entry behind.
+    // 刷新会关闭本地面板，但浏览器可能还留有同地址的历史项。
     void waitForSheetCleanup()
   }, [])
   useEffect(() => {
@@ -104,12 +100,14 @@ function GarmentDetail({ id }: { id: string }) {
     if (!remove.isSuccess) return
     let active = true
     void waitForSheetCleanup().then(() => {
-      if (active) void navigate(returnTo, { replace: true })
+      if (!active) return
+      if (backInHistory) void navigate(-1)
+      else void navigate(returnTo, { replace: true })
     })
     return () => {
       active = false
     }
-  }, [remove.isSuccess, navigate, returnTo])
+  }, [remove.isSuccess, backInHistory, navigate, returnTo])
   useEffect(() => {
     if (mutation.error) errorRef.current?.focus()
   }, [mutation.error])

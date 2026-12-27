@@ -45,7 +45,6 @@ class LifecycleInput(Schema):
         "availability",
         "repair_start",
         "repair_complete",
-        "decision",
         "retire",
         "restore",
         "correct",
@@ -54,7 +53,7 @@ class LifecycleInput(Schema):
     reason: str = Field(default="", max_length=500)
     changes: dict[str, JsonValue] = Field(default_factory=dict)
     related_event_id: UUID | None = None
-    impact_token: str | None = None
+    confirm_retirement: bool = Field(default=False, strict=True)
 
     _date = field_validator("occurred_on")(actual_date)
 
@@ -89,25 +88,3 @@ class SubtypeView(SubtypeInput):
     id: UUID
     active: bool = True
     version: int = 1
-
-
-class SubtypeReference(Schema):
-    id: UUID
-    season: str
-    name: str
-    enabled: bool
-
-
-class SubtypeImpact(Schema):
-    subtype: SubtypeView
-    garment_count: int
-    owned_count: int
-    rows: list[SubtypeReference]
-    token: str
-
-
-class SubtypePatch(Schema):
-    expected_version: int = Field(ge=1)
-    name: str = Field(min_length=1, max_length=40)
-    active: bool
-    impact_token: str = Field(min_length=1)

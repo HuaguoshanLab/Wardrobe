@@ -46,8 +46,8 @@ for (const [width, height] of [
     await page.route('**/api/v1/garments?*', (route) =>
       route.fulfill({ json: envelope({ items: [careGarment(1)], next_cursor: null }) }),
     )
-    await page.route('**/api/v1/wardrobe/care?*', (route) =>
-      route.fulfill({ json: envelope({ items: [careGarment(1)], next_cursor: null }) }),
+    await page.route('**/api/v1/garments/*', (route) =>
+      route.fulfill({ json: envelope(careGarment(1)) }),
     )
     await page.goto('/wardrobe?category=top&season=winter&availability=unavailable')
     await expect(page.locator('.garment-card')).toHaveCount(1)
@@ -94,14 +94,17 @@ for (const [width, height] of [
     await expect(page.getByRole('alert')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    await page.goto('/wardrobe/care?group=all')
-    await page.getByRole('combobox', { name: '批量操作', exact: true }).selectOption('location_set')
+    await page.goto('/wardrobe')
+    await page.getByRole('button', { name: '多选' }).click()
+    await page.getByRole('checkbox', { name: '选择：浅蓝色棉质衬衫' }).check()
+    await page.getByRole('button', { name: '位置', exact: true }).click()
     await page.getByLabel('新收纳位置').fill('未保存新位置')
     await page.getByRole('button', { name: '选择已有位置' }).click()
     await page.getByRole('button', { name: '衣柜 25 件' }).click()
     await expect(page.getByLabel('新收纳位置')).toHaveValue('衣柜')
     await expect(page.getByLabel('新收纳位置')).toBeFocused()
     await page.reload()
+    await page.getByRole('button', { name: '位置', exact: true }).click()
     await expect(page.getByLabel('新收纳位置')).toHaveValue('衣柜')
     expect(audit.writes).toEqual([])
     expect(audit.errors).toEqual([])

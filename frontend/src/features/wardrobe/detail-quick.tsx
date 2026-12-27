@@ -8,9 +8,8 @@ import { ApiError } from '../../lib/http'
 import { Sheet } from '../../components/ui/sheet'
 import { useOperation } from '../../lib/use-operation'
 import { garmentSchema, getGarment, type Garment } from './api'
-import { draftFor, LifecycleForm, type LifeDraft } from './lifecycle-form'
+import { draftFor, lifecyclePayload, LifecycleForm, type LifeDraft } from './lifecycle-form'
 import { getLifecycle, lifecycleNames, type LifecycleEvent } from './lifecycle-api'
-import { ExitCheck } from './exit-check'
 
 type QuickAction = 'restore' | 'retire'
 
@@ -27,7 +26,7 @@ export function useDetailChange(id: string, notify: (message: string) => void, o
     setDirty(false)
   }
   const op = useOperation(`garment-detail.${id}`, (data) => {
-    // A retry can return an older receipt than the active query's most recent read.
+    // 重试可能返回旧回执，优先保留较新的查询结果。
     const result = garmentSchema.safeParse(data)
     if (result.success && result.data.id === id) {
       client.setQueryData<Garment>(['garment', id], (old) =>
@@ -39,15 +38,7 @@ export function useDetailChange(id: string, notify: (message: string) => void, o
   })
   function send(change: LifeDraft) {
     setReadError('')
-    const { version, action, occurred_on, reason, changes } = change
-    op.send(`/garments/${id}/lifecycle`, 'POST', {
-      expected_version: version,
-      action,
-      occurred_on,
-      reason,
-      changes,
-      ...(change.related_event_id ? { related_event_id: change.related_event_id } : {}),
-    })
+    op.send(`/garments/${id}/lifecycle`, 'POST', lifecyclePayload(change))
   }
   function open(
     item: Garment,
@@ -81,7 +72,7 @@ export function useDetailChange(id: string, notify: (message: string) => void, o
         draft &&
         (draft.action === 'correct' || (draft.action === 'retire' && latest.ownership === 'owned'))
       ) {
-        setDraft({ ...draft, version: latest.version })
+        setDraft({ ...draft, version: latest.version, confirmed: false })
         setReadError('已更新，请重新核对后保存。')
       } else {
         reset()
@@ -164,17 +155,13 @@ export function DetailChangeSheet({
     >
       {draft ? (
         <>
-          {draft.action === 'retire' ? (
-            <ExitCheck id={item.id} change={change} />
-          ) : (
-            <LifecycleForm
-              draft={draft}
-              setDraft={change.edit}
-              subtypes={[]}
-              busy={op.busy}
-              onSave={() => send(draft)}
-            />
-          )}
+          <LifecycleForm
+            draft={draft}
+            setDraft={change.edit}
+            subtypes={[]}
+            busy={op.busy}
+            onSave={() => send(draft)}
+          />
           <ChangeFeedback change={change} />
         </>
       ) : status ? (

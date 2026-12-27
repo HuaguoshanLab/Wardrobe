@@ -18,6 +18,18 @@ export type LifeDraft = {
   reason: string
   changes: Record<string, string | null>
   related_event_id: string | null
+  confirmed?: boolean
+}
+export function lifecyclePayload(draft: LifeDraft) {
+  return {
+    expected_version: draft.version,
+    action: draft.action,
+    occurred_on: draft.occurred_on,
+    reason: draft.reason,
+    changes: draft.changes,
+    related_event_id: draft.related_event_id,
+    ...(draft.action === 'retire' ? { confirm_retirement: draft.confirmed === true } : {}),
+  }
 }
 export function draftFor(
   item: Garment,
@@ -38,7 +50,6 @@ export function draftFor(
     storage: { storage: p.storage, location: p.location },
     availability: { availability: item.availability, unavailable_reason: p.unavailable_reason },
     repair_complete: { condition: 'good', availability: 'available', unavailable_reason: null },
-    decision: { decision: p.decision, decision_reason: p.decision_reason },
     retire: { exit_reason: 'other' },
     restore: { availability: item.availability, unavailable_reason: p.unavailable_reason },
   }
@@ -60,14 +71,12 @@ export function LifecycleForm({
   onSave,
   onAddSubtype,
   compact = false,
-  submitDisabled = false,
 }: {
   draft: LifeDraft
   setDraft: (value: LifeDraft) => void
   subtypes: Subtype[]
   busy: boolean
   onSave: () => void
-  submitDisabled?: boolean
   onAddSubtype?: () => void
   compact?: boolean
 }) {
@@ -106,7 +115,7 @@ export function LifecycleForm({
       </select>
     </label>
   )
-  const choices = (key: 'availability' | 'storage' | 'decision', title: string) => (
+  const choices = (key: 'availability' | 'storage', title: string) => (
     <fieldset className="lifecycle-choice-group">
       <legend>{title}</legend>
       <div className="lifecycle-choices">
@@ -136,24 +145,14 @@ export function LifecycleForm({
       </div>
     </fieldset>
   )
-  const text = (key: string, title: string, maxLength: number) => (
-    <label>
-      {title}
-      <input
-        aria-label={title}
-        value={draft.changes[key] ?? ''}
-        maxLength={maxLength}
-        onChange={(e) => set(key, e.target.value || (key === 'decision_reason' ? '' : null))}
-      />
-    </label>
-  )
+  const submitDisabled = busy || (draft.action === 'retire' && !draft.confirmed)
   return (
     <form
       id="lifecycle-form"
       className={compact ? 'lifecycle-form is-compact' : 'lifecycle-form'}
       onSubmit={(e) => {
         e.preventDefault()
-        onSave()
+        if (!submitDisabled) onSave()
       }}
     >
       <fieldset disabled={busy}>
@@ -249,13 +248,6 @@ export function LifecycleForm({
             {!compact && <p className="muted">收纳或取出不会清除待洗、维修等不可用原因。</p>}
           </>
         )}
-        {draft.action === 'decision' && (
-          <>
-            {choices('decision', '整理决定')}
-            {text('decision_reason', '决定原因', 500)}
-            <p className="muted">待处理仍然属于你的衣橱，退出需另外确认。</p>
-          </>
-        )}
         {draft.action === 'repair_start' && <p>开始维修后会标记为“需要维修、暂不可用（维修）”。</p>}
         {draft.action === 'repair_complete' && select('condition', '维修后状况')}
         {['availability', 'repair_complete', 'restore'].includes(draft.action) && (
@@ -267,11 +259,16 @@ export function LifecycleForm({
         )}
         {draft.action === 'retire' && (
           <>
-            <div className="lifecycle-exit-notice">
-              <strong>给这件衣服留一份档案</strong>
-              <p>确认后会移出当前衣橱，不再参与新搭配。照片、档案和已有穿搭记录都会保留。</p>
-            </div>
             {select('exit_reason', '退出去向')}
+            <label className="lifecycle-exit-notice">
+              <input
+                type="checkbox"
+                required
+                checked={!!draft.confirmed}
+                onChange={(e) => setDraft({ ...draft, confirmed: e.target.checked })}
+              />
+              <span>确认移出衣橱，不再参与搭配。照片和历史记录会保留。</span>
+            </label>
           </>
         )}
         {draft.action === 'restore' && (
@@ -326,7 +323,7 @@ export function LifecycleForm({
         <Button
           type="submit"
           form="lifecycle-form"
-          disabled={busy || submitDisabled}
+          disabled={submitDisabled}
           className={draft.action === 'retire' ? 'button-danger' : ''}
         >
           {busy ? '正在处理…' : (submitLabels[draft.action] ?? '保存记录')}

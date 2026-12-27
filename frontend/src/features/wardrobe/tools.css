@@ -1,163 +1,26 @@
-.wardrobe-tool-trigger {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
+.wardrobe-header.library-heading {
   min-height: 44px;
-  background: var(--surface);
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  color: var(--primary);
-  font-weight: 600;
-  font-size: 14px;
+  margin-bottom: 12px;
 }
-.wardrobe-toolbox {
-  --tool-radius: 16px;
+.wardrobe-header h1 {
+  font-size: clamp(26px, 4vw, 34px);
 }
-.wardrobe-pick-start,
-.wardrobe-more-tools :is(summary, a) {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 12px;
-  min-height: 64px;
-  padding: 12px;
-  color: var(--primary);
-  border: 0;
+.wardrobe-header .library-actions {
+  gap: 6px;
+  margin-left: auto;
 }
-.wardrobe-pick-start {
-  background: var(--primary);
-  padding: 16px;
-  border-radius: var(--tool-radius);
-  color: white;
-  width: 100%;
-}
-.wardrobe-toolbox span {
-  flex: 1;
-}
-.wardrobe-toolbox strong {
-  font-size: 16px;
-  line-height: 1.5;
-}
-.wardrobe-toolbox small {
-  display: block;
-  font-size: 13px;
-  color: var(--muted);
-  margin-top: 2px;
-  line-height: 1.5;
-}
-.wardrobe-pick-start small {
-  color: #e2f0e7;
-}
-.wardrobe-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 18px 0;
-}
-.wardrobe-shortcuts :is(a, button) {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 92px;
-  border-radius: var(--tool-radius);
-  color: var(--foreground);
-  background: transparent;
-  border: 0;
-  font-size: 14px;
-  padding: 4px 0;
-  font-weight: 600;
-}
-.wardrobe-shortcuts svg {
-  background: #e5eee6;
-  color: #28583e;
-  width: 48px;
-  height: 48px;
-  padding: 12px;
-  border-radius: 16px;
-}
-.wardrobe-shortcuts a:nth-child(2) svg {
-  background: #e3edf4;
-  color: #2b5878;
-}
-.wardrobe-shortcuts button svg {
-  background: #f7ead7;
-  color: #835627;
-}
-.wardrobe-more-tools {
-  background: white;
-  border-radius: var(--tool-radius);
-  border: 1px solid var(--border);
-  padding-inline: 16px;
-}
-.wardrobe-more-tools summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 14px 0;
-}
-.wardrobe-more-tools summary::-webkit-details-marker {
-  display: none;
-}
-.wardrobe-more-tools[open] summary svg {
-  transform: rotate(180deg);
-}
-.wardrobe-more-tools[open] summary small {
-  display: none;
-}
-.wardrobe-more-tools[open] summary {
-  min-height: 52px;
-}
-.wardrobe-more-tools[open] summary strong {
-  display: block;
-}
-.wardrobe-toolbox svg {
-  flex-shrink: 0;
-}
-.wardrobe-more-tools a {
-  padding-inline: 0;
-  border-top: 1px solid var(--border);
-}
-.wardrobe-more-tools a strong {
-  font-size: 15px;
-}
-.wardrobe-toolbox :is(a, button, summary):active {
-  opacity: 0.8;
-}
-@media (hover: hover) {
-  .wardrobe-tool-trigger:hover,
-  .wardrobe-shortcuts :is(a, button):hover {
-    background: var(--soft);
-  }
-  .wardrobe-pick-start:hover {
-    background: var(--primary-hover);
-  }
-  .wardrobe-more-tools :is(summary, a):hover strong {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
+.wardrobe-header .library-actions .button {
+  padding-inline: 12px;
+  gap: 5px;
 }
 @media (max-width: 380px) {
-  .wardrobe-tool-trigger {
-    gap: 4px;
+  .wardrobe-page .wardrobe-header h1 {
+    font-size: 24px;
+  }
+  .wardrobe-header .library-actions .button {
     padding-inline: 9px;
   }
-  .wardrobe-pick-start {
-    gap: 8px;
-    padding: 14px 12px;
-  }
-}
-@media (max-width: 354px) {
   .wardrobe-page .wardrobe-add-detail {
     display: none;
-  }
-  .wardrobe-toolbox small {
-    font-size: 12px;
-  }
-  .wardrobe-more-tools :is(summary, a) {
-    gap: 8px;
-    padding-block: 10px;
   }
 }

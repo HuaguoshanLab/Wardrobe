@@ -5,7 +5,8 @@ import { FileSpreadsheet, ImagePlus, Images, Upload } from 'lucide-react'
 import { PageHeader } from '../../components/ui/page-header'
 import { UploadGuidance } from './upload-guidance'
 import { useRef, useState } from 'react'
-import { useNavigate, Link, useSearchParams } from 'react-router'
+import { wardrobeReturn } from '../wardrobe'
+import { useNavigate, Link, useLocation } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { api } from '../../lib/http'
@@ -27,9 +28,6 @@ function loadUpload() {
   }
 }
 export function ImportPage() {
-  const [params] = useSearchParams()
-  const supplyId = z.uuid().safeParse(params.get('return_supply'))
-  const supplyQuery = supplyId.success ? `?return_supply=${supplyId.data}` : ''
   const [pending, setPending] = useState(loadUpload)
   const [discardUpload, setDiscardUpload] = useState(false)
   const [kind, setKind] = useState<'photos' | 'excel'>(() => {
@@ -44,6 +42,8 @@ export function ImportPage() {
   const [switchTo, setSwitchTo] = useState<'photos' | 'excel' | null>(null)
   const accepted = useRef(false)
   const navigate = useNavigate()
+  const origin = wardrobeReturn(useLocation().state)
+  const reviewState = { fromUpload: true }
   const capability = useQuery({ queryKey: ['capabilities'], queryFn: getCapabilities })
   const recognitionUnknown = capability.isPending || capability.isError || !capability.data
   const recent = localStorage.getItem('wardrobe.recentImport')
@@ -75,7 +75,7 @@ export function ImportPage() {
       localStorage.setItem('wardrobe.recentImport', result.import_batch_id)
       accepted.current = true
       setFiles([])
-      navigate(`/imports/${result.import_batch_id}${supplyQuery}`)
+      navigate(`/imports/${result.import_batch_id}`, { state: reviewState })
     },
   })
   function choose(list: FileList | null) {
@@ -95,8 +95,9 @@ export function ImportPage() {
     <div className="subpage import-upload">
       <PageHeader
         title="录入衣服"
-        backTo={supplyId.success ? `/wardrobe/organization/plans/${supplyId.data}` : '/wardrobe'}
-        backLabel={supplyId.success ? '返回补充计划' : '返回衣橱'}
+        backInHistory={!!origin}
+        backTo={origin ?? '/wardrobe'}
+        backLabel="返回衣橱"
       />
       <StepProgress label="录入步骤" steps={['选择文件', '检查修改', '确认入库']} current={0} />
       <div className="import-choices" role="group" aria-label="录入方式">
@@ -158,7 +159,7 @@ export function ImportPage() {
         </div>
       </Sheet>
       {recent && (
-        <Link className="import-resume" to={`/imports/${recent}${supplyQuery}`}>
+        <Link className="import-resume" to={`/imports/${recent}`} state={reviewState}>
           <span>上次的录入</span>
           <strong>继续上次审核 →</strong>
         </Link>

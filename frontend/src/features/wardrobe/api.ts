@@ -49,20 +49,7 @@ export const getGarments = (params: URLSearchParams) =>
     `/garments?${params}`,
     z.object({ items: z.array(garmentSchema), next_cursor: z.uuid().nullable() }),
   )
-export const garmentDetailSchema = garmentSchema.extend({
-  manual_decision: z
-    .object({
-      state: z.enum(['suggested', 'observe', 'keep', 'pending', 'undecided', 'done', 'repair']),
-      version: z.int(),
-      note: z.string(),
-    })
-    .nullable()
-    .default(null),
-})
-const _detailContract: z.ZodType<components['schemas']['GarmentDetailView']> = garmentDetailSchema
-void _detailContract
-export type GarmentDetail = z.infer<typeof garmentDetailSchema>
-export const getGarment = (id: string) => api(`/garments/${id}`, garmentDetailSchema)
+export const getGarment = (id: string) => api(`/garments/${id}`, garmentSchema)
 export async function deleteGarment(item: Garment) {
   const response = await fetch(`/api/v1/garments/${item.id}`, {
     method: 'DELETE',

@@ -36,7 +36,7 @@ def test_v1_confirm_retains_unknown_initial_facts(clean_db):
     assert garment["lifecycle"]["price"] is None and garment["subtype_id"] is None
 
 
-def test_initial_facts_draft_and_inventory_survive_backup(clean_db, tmp_path, monkeypatch):
+def test_initial_facts_draft_and_subtypes_survive_backup(clean_db, tmp_path, monkeypatch):
     monkeypatch.setattr(get_settings(), "control_root", tmp_path / "control")
     bid, row = ready()
     row = patch(
@@ -56,31 +56,13 @@ def test_initial_facts_draft_and_inventory_survive_backup(clean_db, tmp_path, mo
     pending_bid, pending = ready()
     patch(pending_bid, pending, {"notes": "未入库草稿", "source": "gift"})
     draft_before = batch(pending_bid)["rows"][0]
-    inventory = client.post(
-        "/api/v1/inventory/spring",
-        headers={"Idempotency-Key": str(uuid4())},
-        json={
-            "expected_version": 0,
-            "rows": [
-                {
-                    "id": str(uuid4()),
-                    "name": "短袖需求",
-                    "category": "top",
-                    "subtype_ids": [garment_before["subtype_id"]],
-                    "lower": 1,
-                    "upper": 2,
-                }
-            ],
-        },
-    )
-    assert inventory.status_code == 200, inventory.text
-    before = client.get("/api/v1/inventory/spring").json()["data"]
-    assert before["counts"][0]["confirmed"] == 1 and before["counts"][0]["pending"] == 0
+    before = client.get("/api/v1/garment-subtypes").json()["data"]
+    assert [s["id"] for s in before if s["name"] == "备份短袖"] == [garment_before["subtype_id"]]
     _, path = export()
     old_compatibility = {**archive.compatibility(), "app_version": "0.6.0-p7.1"}
     with monkeypatch.context() as previous_app:
         previous_app.setattr(archive, "compatibility", lambda: old_compatibility)
-        assert validate(path).status == "invalid"  # Old apps must reject expanded draft JSON.
+        assert validate(path).status == "invalid"  # 旧版本不得读取扩展后的草稿字段。
     view = validate(path)
     with session_factory().begin() as db:
         db.get(Garment, UUID(gid)).lifecycle = {}
@@ -89,6 +71,4 @@ def test_initial_facts_draft_and_inventory_survive_backup(clean_db, tmp_path, mo
     assert control.require(view.restore_id).status == "succeeded"
     assert client.get(f"/api/v1/garments/{gid}").json()["data"] == garment_before
     assert batch(pending_bid)["rows"][0]["draft"] == draft_before["draft"]
-    after = client.get("/api/v1/inventory/spring").json()["data"]
-    for key in ("plan", "counts", "garments", "total_owned"):
-        assert after[key] == before[key]
+    assert client.get("/api/v1/garment-subtypes").json()["data"] == before

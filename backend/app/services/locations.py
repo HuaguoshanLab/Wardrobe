@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.db.session import session_factory
 from app.db.wardrobe import Garment
 from app.schemas.locations import LocationCount, LocationList, LocationMode
+from app.schemas.wardrobe import WearState
 from app.services.catalog_filters import catalog_filters
 
 # Same boundary whitespace as Python str.strip(), including legacy Unicode spaces.
@@ -49,12 +50,22 @@ def list_locations(
     availability: str | None = None,
     tag_id: UUID | None = None,
     ownership: str = "owned",
+    *,
+    wear_state: WearState | None = None,
 ) -> LocationList:
     inventory = (
         select(location_value().collate("C").label("location"))
         .where(
             *catalog_filters(
-                q, category, season, occasion, availability, tag_id, ownership, exclude_demo=True
+                q,
+                category,
+                season,
+                occasion,
+                availability,
+                tag_id,
+                ownership,
+                wear_state=wear_state,
+                exclude_demo=True,
             )
         )
         .cte("location_inventory")

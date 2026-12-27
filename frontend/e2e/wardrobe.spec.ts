@@ -99,17 +99,18 @@ for (const source of ['photos', 'excel'] as const) {
         await expect(page.getByRole('dialog')).toHaveCount(0)
         await expect(page.locator('.detail-state')).toHaveText('待洗')
         await expect(page.getByRole('link', { name: '围绕这件搭配' })).toHaveCount(0)
-        const care = '/wardrobe/care?' + new URLSearchParams({ group: 'washing', q: name })
-        await page.goto(care)
-        await expect(page.locator('.care-item')).toHaveCount(1)
-        await page.getByRole('link', { name: '查看状态与资料' }).click()
+        const unwearable =
+          '/wardrobe?' + new URLSearchParams({ availability: 'unavailable', q: name })
+        await page.goto(unwearable)
+        await expect(page.locator('.garment-card')).toHaveCount(1)
+        await page.locator('.wardrobe-detail-link').click()
         await expect(page).toHaveURL('/wardrobe/' + garmentId)
         await page.getByRole('button', { name: '洗好了，恢复可穿' }).click()
         await expect(page.locator('.detail-state')).toHaveText('可穿')
         await expect(page.getByRole('link', { name: '围绕这件搭配' })).toBeVisible()
-        await page.getByRole('link', { name: '返回洗衣清单' }).click()
-        await expect(page).toHaveURL(care)
-        await expect(page.locator('.care-item')).toHaveCount(0)
+        await page.getByRole('link', { name: '返回衣橱' }).click()
+        await expect(page).toHaveURL(unwearable)
+        await expect(page.locator('.garment-card')).toHaveCount(0)
         await page.goto('/wardrobe/' + garmentId)
       }
       await page.locator('button.detail-state').click()
@@ -137,7 +138,7 @@ for (const source of ['photos', 'excel'] as const) {
         (url) =>
           url.pathname === '/wardrobe' &&
           url.searchParams.get('q') === name &&
-          url.searchParams.get('availability') === 'unavailable',
+          url.searchParams.get('wear_state') === 'unavailable',
       )
       await expect(page.locator('.garment-card')).toHaveCount(0)
       expect(errors).toEqual([])

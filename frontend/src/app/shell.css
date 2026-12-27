@@ -87,6 +87,15 @@ p {
 .skip-link:focus {
   transform: none;
 }
+.app-opening {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  min-height: 100dvh;
+  color: var(--muted);
+  font-size: 14px;
+}
 .app-shell {
   --rail: 224px;
   --page-top: 40px;

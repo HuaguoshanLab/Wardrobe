@@ -1,8 +1,22 @@
 import './conditions.css'
 import { TemplateControl } from './templates/control'
 import { FeedbackSuggestion } from './feedback-suggestion'
-import { ChevronDown, CloudSun, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  BriefcaseBusiness,
+  ChevronDown,
+  CloudSun,
+  Coffee,
+  Dumbbell,
+  Gem,
+  Heart,
+  House,
+  PartyPopper,
+  Plane,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -11,7 +25,21 @@ import { api } from '../../lib/http'
 import { getTaxonomy } from '../wardrobe'
 import { Choices } from './choices'
 import { RotationChoice } from './rotation-choice'
-import { previewConditions, requirementsSchema, type Requirements } from './api'
+import { previewConditions, requirementsSchema, type City, type Requirements } from './api'
+import { WeatherPanel } from './weather'
+import { WeatherSummary } from './weather-summary'
+import { ManualWeatherFields, manualSummary, type WeatherField } from './manual-weather'
+
+const occasionIcons = {
+  daily: Coffee,
+  work: BriefcaseBusiness,
+  formal: Gem,
+  sport: Dumbbell,
+  travel: Plane,
+  date: Heart,
+  party: PartyPopper,
+  home: House,
+}
 
 const empty: Requirements = {
   rotation_mode: 'normal',
@@ -50,19 +78,19 @@ export function ConditionsPanel({
   generateBlocked = false,
   manualWeatherRequired = false,
   submitted,
-  weather,
-  weatherSummary,
+  city = null,
+  templateSlot,
   templateContext = '城市、天气、日期、季节与单品锁定',
 }: {
   storageKey: string
+  templateSlot?: HTMLElement | null
   templateContext?: string
   onGenerate?: (requirements: Requirements) => void
   busy?: boolean
   generateBlocked?: boolean
   manualWeatherRequired?: boolean
   submitted?: Requirements
-  weatherSummary?: ReactNode
-  weather?: ReactNode
+  city?: City | null
 }) {
   const missingTagButton = useRef<HTMLButtonElement>(null)
   const optionsRef = useRef<HTMLDetailsElement>(null)
@@ -75,7 +103,7 @@ export function ConditionsPanel({
   const [temperature, setTemperature] = useState(initial.temperature)
   const [condition, setCondition] = useState(initial.condition)
   const [validation, setValidation] = useState('')
-  const [weatherError, setWeatherError] = useState('')
+  const [weatherError, setWeatherError] = useState<WeatherField | null>(null)
   const taxonomy = useQuery({ queryKey: ['taxonomy'], queryFn: getTaxonomy })
   const tags = useQuery({
     queryKey: ['tags'],
@@ -103,9 +131,20 @@ export function ConditionsPanel({
     values.season_codes.length ? `${values.season_codes.length} 个季节` : '',
     values.custom_tag_ids.length ? `${values.custom_tag_ids.length} 个标签` : '',
   ].filter(Boolean)
+  function changeSource(nextManual: boolean) {
+    setManual(nextManual)
+    setWeatherError(null)
+    preview.reset()
+  }
+  function changeWeather(field: WeatherField, value: string) {
+    if (field === 'temperature') setTemperature(value)
+    else setCondition(value)
+    if (weatherError === field) setWeatherError(null)
+    preview.reset()
+  }
   function save(data: Requirements, generate = false) {
     if (generate && generateBlocked) return
-    setWeatherError('')
+    setWeatherError(null)
     if (missingTags.length) {
       setValidation('请先移除已删除标签。')
       if (optionsRef.current) optionsRef.current.open = true
@@ -113,27 +152,33 @@ export function ConditionsPanel({
       return
     }
     setValidation('')
-    if (generate && !manual && manualWeatherRequired) {
-      setManual(true)
-      if (weatherRef.current) weatherRef.current.open = true
-      setWeatherError('请先填温度和天气，再生成搭配。')
-      requestAnimationFrame(() => temperatureRef.current?.focus())
-      return
-    }
+    const enteringManual = generate && !manual && manualWeatherRequired
+    if (enteringManual) changeSource(true)
     const candidate = {
       ...data,
-      weather_override: manual
-        ? { temperature_c: temperature.trim() ? Number(temperature) : NaN, condition }
-        : null,
+      weather_override:
+        manual || enteringManual
+          ? { temperature_c: temperature.trim() ? Number(temperature) : NaN, condition }
+          : null,
     }
     const parsed = requirementsSchema.safeParse(candidate)
-    if (!parsed.success) {
-      setWeatherError('请输入 -90 至 60℃ 的温度和天气现象，0℃ 有效。')
+    const issue = parsed.error?.issues[0]
+    if (issue && issue.path[0] !== 'weather_override') {
+      if (issue.path[0] === 'notes') form.setFocus('notes')
+      setValidation(issue.path[0] === 'notes' ? '补充要求不能超过 1000 字。' : '请检查搭配条件。')
+      return
+    }
+    if (enteringManual || !parsed.success) {
       if (weatherRef.current) weatherRef.current.open = true
-      const target = parsed.error.issues[0].path.includes('condition')
-        ? conditionRef
-        : temperatureRef
-      target.current?.focus()
+      const field = issue?.path[1] === 'condition' ? 'condition' : 'temperature'
+      const target = field === 'condition' ? conditionRef : temperatureRef
+      if (enteringManual) {
+        // 首次展开先引导填写，保留已有草稿，必须再次点击才生成。
+        requestAnimationFrame(() => target.current?.focus())
+      } else {
+        setWeatherError(field)
+        target.current?.focus()
+      }
       return
     }
     localStorage.setItem(
@@ -143,25 +188,25 @@ export function ConditionsPanel({
     if (generate && onGenerate) onGenerate(parsed.data)
     else preview.mutate(parsed.data)
   }
+  const templates = (
+    <TemplateControl
+      values={values}
+      disabled={busy || preview.isPending || !taxonomy.isSuccess || !tags.isSuccess}
+      taxonomy={taxonomy.data?.fields ?? {}}
+      tags={tags.data ?? []}
+      context={templateContext}
+      onApply={(next) => {
+        form.reset(next)
+        preview.reset()
+        setValidation('')
+        setWeatherError(null)
+        if (weatherRef.current) weatherRef.current.open = true
+      }}
+    />
+  )
   return (
     <section className="panel profile-panel conditions-panel">
-      <div className="conditions-heading">
-        <h2>今天想怎么穿？</h2>
-        <TemplateControl
-          values={values}
-          disabled={busy || preview.isPending || !taxonomy.isSuccess || !tags.isSuccess}
-          taxonomy={taxonomy.data?.fields ?? {}}
-          tags={tags.data ?? []}
-          context={templateContext}
-          onApply={(next) => {
-            form.reset(next)
-            preview.reset()
-            setValidation('')
-            setWeatherError('')
-            if (weatherRef.current) weatherRef.current.open = true
-          }}
-        />
-      </div>
+      {templateSlot ? createPortal(templates, templateSlot) : templates}
       <form
         noValidate
         className="attribute-form"
@@ -179,69 +224,38 @@ export function ConditionsPanel({
                   initial.condition !== submitted.weather_override.condition)) ||
               undefined
             }
-            onChange={() => setWeatherError('')}
           >
             <summary>
-              <CloudSun size={18} aria-hidden="true" />
+              <CloudSun size={19} aria-hidden="true" />
               天气与城市
               {manual ? (
-                <span>
-                  手动 · {temperature || '—'}℃ · {condition || '待填写'}
-                </span>
+                <span>{manualSummary(temperature, condition)}</span>
               ) : (
-                (weatherSummary ?? <span>自动获取 · 可修改</span>)
+                <WeatherSummary city={city} />
               )}
               <ChevronDown size={16} className="condition-chevron" aria-hidden="true" />
             </summary>
-            {weather}
-            <label>
-              天气来源
-              <select
-                value={manual ? 'manual' : 'qweather'}
-                onChange={(e) => setManual(e.target.value === 'manual')}
-              >
-                <option value="qweather">使用有效的和风天气</option>
-                <option value="manual">手动填写 / 覆盖</option>
-              </select>
-            </label>
-            {weatherError && (
-              <p id="condition-weather-error" role="alert" className="error">
-                {weatherError}
-              </p>
-            )}
+            <WeatherPanel
+              city={city}
+              draftKey={storageKey}
+              manual={manual}
+              onSourceChange={changeSource}
+            />
             {manual && (
-              <div className="manual-weather-fields">
-                <label>
-                  手动温度（℃）
-                  <input
-                    ref={temperatureRef}
-                    aria-describedby={weatherError ? 'condition-weather-error' : undefined}
-                    type="number"
-                    step="any"
-                    min="-90"
-                    max="60"
-                    required
-                    value={temperature}
-                    onChange={(e) => setTemperature(e.target.value)}
-                  />
-                </label>
-                <label>
-                  天气现象
-                  <input
-                    ref={conditionRef}
-                    aria-describedby={weatherError ? 'condition-weather-error' : undefined}
-                    required
-                    maxLength={80}
-                    value={condition}
-                    onChange={(e) => setCondition(e.target.value)}
-                    placeholder="例如：阴天、小雨"
-                  />
-                </label>
-              </div>
+              <ManualWeatherFields
+                temperature={temperature}
+                condition={condition}
+                temperatureRef={temperatureRef}
+                conditionRef={conditionRef}
+                error={weatherError}
+                onChange={changeWeather}
+              />
             )}
           </details>
           <Choices
             label="场合"
+            icons={occasionIcons}
+            hint="可多选"
             options={taxonomy.data?.fields.occasion_codes ?? {}}
             value={values.occasion_codes}
             onChange={(v) => form.setValue('occasion_codes', v)}
@@ -255,12 +269,13 @@ export function ConditionsPanel({
             onChange={(mode) => form.setValue('rotation_mode', mode)}
           />
           <label className="condition-notes">
-            本次补充要求
+            补充要求
             <textarea
-              rows={2}
+              aria-label="本次补充要求"
+              rows={1}
               maxLength={1000}
               {...form.register('notes')}
-              placeholder="例如，今天想穿得轻便些"
+              placeholder="选填，如轻便、适合步行"
             />
           </label>
           <details
@@ -351,7 +366,6 @@ export function ConditionsPanel({
               </a>
             </p>
           )}
-          <p className="form-hint condition-hint">最多生成 3 套 · 草稿自动保存在本浏览器</p>
         </fieldset>
       </form>
       {(validation || preview.error || taxonomy.error || tags.error) && (

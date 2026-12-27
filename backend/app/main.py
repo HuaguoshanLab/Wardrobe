@@ -9,20 +9,16 @@ from app.api import (
     collections,
     feedback,
     imports,
-    inventory,
     jobs,
     lifecycle,
     locations,
     manual_outfits,
-    organization,
     outfits,
     profile,
     reference,
-    seasonal,
     system,
     templates,
     travel,
-    usage,
     wardrobe,
 )
 from app.core.errors import install_error_handlers
@@ -68,18 +64,11 @@ app.include_router(backups.router, prefix="/api/v1", tags=["backup-restore"])
 
 app.include_router(lifecycle.router, prefix="/api/v1")
 
-app.include_router(inventory.router, prefix="/api/v1", tags=["inventory"])
-
-app.include_router(organization.router, prefix="/api/v1", tags=["organization"])
-
-app.include_router(seasonal.router, prefix="/api/v1")
-
 app.include_router(manual_outfits.router, prefix="/api/v1", tags=["manual-outfits"])
 
 app.include_router(feedback.router, prefix="/api/v1", tags=["wear-feedback"])
 
 app.include_router(care.router, prefix="/api/v1")
-app.include_router(usage.router, prefix="/api/v1", tags=["wardrobe-usage"])
 
 app.include_router(locations.router, prefix="/api/v1")
 

@@ -7,7 +7,9 @@ from pydantic import Field, JsonValue, field_validator
 from app.schemas.common import Schema
 from app.schemas.import_details import ImportDetails
 from app.schemas.lifecycle import LifecycleProfile, actual_date
-from app.schemas.organization import DecisionState
+
+# 衣橱卡片的显示状态由持有状态、可用性和原因派生，不增加单品存储字段。
+WearState = Literal["available", "washing", "repair", "unavailable"]
 
 
 class Attributes(Schema):
@@ -42,22 +44,6 @@ class GarmentView(Attributes):
     has_cutout: bool
 
 
-class ManualDecisionView(Schema):
-    version: int
-    state: DecisionState
-    note: str
-
-
-class GarmentDetailView(GarmentView):
-    manual_decision: ManualDecisionView | None
-
-
-class ManualDecisionEdit(Schema):
-    expected_version: int = Field(ge=0)
-    state: Literal["observe", "keep", "pending", "undecided"]
-    note: str = Field(default="", max_length=500)
-
-
 class WearEdit(Schema):
     state: Literal["available", "washing", "unavailable", "other", "repair"]
     after_repair: Literal["good", "worn", "damaged"] | None = None
@@ -69,7 +55,6 @@ class GarmentEdit(Schema):
     details: dict[str, str | None] = Field(default_factory=dict)
     subtype_name: str | None = Field(default=None, min_length=1, max_length=40)
     wear: WearEdit | None = None
-    decision: ManualDecisionEdit | None = None
     occurred_on: date
     reason: str = Field(default="", max_length=500)
 

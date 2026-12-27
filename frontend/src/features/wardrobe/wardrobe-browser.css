@@ -4,7 +4,7 @@
   height: calc(100dvh - var(--page-top) - var(--page-bottom) - var(--nav-height));
   min-height: 340px;
 }
-.wardrobe-controls {
+.wardrobe-toolbar {
   flex-shrink: 0;
 }
 .wardrobe-search-row {
@@ -138,13 +138,6 @@
   min-height: 44px;
   gap: 8px;
 }
-.wardrobe-results .wardrobe-summary .button {
-  font-size: 12px;
-  min-height: 44px;
-  padding: 6px;
-  background: transparent;
-  border-color: transparent;
-}
 .wardrobe-results .garment-grid {
   gap: 14px;
 }
@@ -248,6 +241,76 @@
   }
 }
 
+/* 横屏把标题、搜索和筛选排成两行，给单品和底部操作留出空间。 */
+@media (min-width: 560px) and (max-height: 510px) {
+  .wardrobe-toolbar {
+    display: grid;
+    grid-template-columns: minmax(248px, 0.95fr) minmax(0, 1.05fr);
+    align-items: center;
+    column-gap: 12px;
+  }
+  .wardrobe-toolbar .wardrobe-header.library-heading,
+  .wardrobe-toolbar .wardrobe-selection-heading {
+    margin: 0;
+    gap: 4px;
+  }
+  .wardrobe-toolbar .wardrobe-header h1 {
+    font-size: 22px;
+  }
+  .wardrobe-toolbar .library-actions .button {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .wardrobe-toolbar :is(.wardrobe-add-detail, .wardrobe-more-label) {
+    display: none;
+  }
+  .wardrobe-controls {
+    display: contents;
+  }
+  .wardrobe-search-row {
+    gap: 6px;
+  }
+  .wardrobe-toolbar .wardrobe-search {
+    padding-left: 8px;
+    gap: 4px;
+  }
+  .wardrobe-search input {
+    padding-inline: 4px;
+  }
+  .wardrobe-toolbar :is(.wardrobe-location-trigger, .wardrobe-more) {
+    padding-inline: 8px;
+    min-width: 44px;
+  }
+  .season-tabs {
+    padding-top: 0;
+    gap: 2px;
+  }
+  .season-tabs:last-child {
+    grid-column: 1 / -1;
+  }
+  .season-tabs button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .wardrobe-active-filters {
+    padding-block: 2px;
+  }
+  .wardrobe-browser {
+    grid-template-columns: 78px minmax(0, 1fr);
+  }
+  .wardrobe-results {
+    padding-inline: 12px 0;
+  }
+  .wardrobe-results .garment-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+  }
+  .wardrobe-results .garment-card > div {
+    padding: 8px;
+  }
+}
 @media (max-width: 480px) {
   .wardrobe-search-row {
     gap: 8px;

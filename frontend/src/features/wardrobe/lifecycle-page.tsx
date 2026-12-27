@@ -1,4 +1,4 @@
-import { careReturn, detailOrigin, seasonalReturn, wardrobeReturn } from './return-context'
+import { detailOrigin, wardrobeReturn } from './return-context'
 import { useEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,13 +16,10 @@ import {
   type LifecycleAction,
   type LifecycleEvent,
 } from './lifecycle-api'
-import { draftFor, LifecycleForm, type LifeDraft } from './lifecycle-form'
+import { draftFor, lifecyclePayload, LifecycleForm, type LifeDraft } from './lifecycle-form'
 import { LifecycleTimeline } from './lifecycle-timeline'
 import { LifecycleOverview, LifecycleArchive } from './lifecycle-overview'
 import './lifecycle.css'
-import './organization/organization.css'
-import { getExitImpact } from './organization/api'
-import { ExitImpactView } from './organization/exit-impact'
 
 export function LifecyclePage() {
   const { id = '' } = useParams()
@@ -42,14 +39,6 @@ export function LifecyclePage() {
   })
   const [draft, setDraft] = useState<LifeDraft | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [exitAck, setExitAck] = useState(false)
-  const impact = useQuery({
-    queryKey: ['exit-impact', id],
-    queryFn: () => getExitImpact(id),
-    enabled: draft?.action === 'retire',
-    refetchOnWindowFocus: false,
-  })
-  useEffect(() => setExitAck(false), [impact.data?.token])
   const [discard, setDiscard] = useState<'editor' | 'subtype' | null>(null)
   const [subtypeName, setSubtypeName] = useState('')
   const [addingSubtype, setAddingSubtype] = useState(false)
@@ -92,7 +81,6 @@ export function LifecyclePage() {
     if (action === 'restore')
       next.related_event_id = history.data?.pages[0].last_exit_event_id ?? null
     setDraft(next)
-    setExitAck(false)
     setDirty(false)
   }
   const close = () => {
@@ -101,25 +89,7 @@ export function LifecyclePage() {
   }
   const send = () => {
     if (!draft) return
-    if (draft.action === 'retire') {
-      if (!exitAck || !impact.data || impact.isFetching || impact.isError) return
-      operation.send(`/organization/${id}/process`, 'POST', {
-        garment_version: impact.data.garment_version,
-        impact_token: impact.data.token,
-        action: draft.changes.exit_reason ?? 'other',
-        occurred_on: draft.occurred_on,
-        reason: draft.reason,
-      })
-      return
-    }
-    operation.send(`/garments/${id}/lifecycle`, 'POST', {
-      expected_version: draft.version,
-      action: draft.action,
-      occurred_on: draft.occurred_on,
-      reason: draft.reason,
-      changes: draft.changes,
-      related_event_id: draft.related_event_id,
-    })
+    operation.send(`/garments/${id}/lifecycle`, 'POST', lifecyclePayload(draft))
   }
   const lastExit = history.data?.pages[0].last_exit_event_id
   return (
@@ -127,22 +97,8 @@ export function LifecyclePage() {
       <PageHeader
         title="单品档案与记录"
         backInHistory={!!origin}
-        backTo={
-          origin?.to ??
-          selection ??
-          careReturn(returnState) ??
-          seasonalReturn(returnState) ??
-          `/wardrobe/${id}`
-        }
-        backLabel={
-          selection
-            ? '返回衣橱'
-            : careReturn(returnState)
-              ? '返回洗衣清单'
-              : seasonalReturn(returnState)
-                ? '返回本轮整理'
-                : '返回单品'
-        }
+        backTo={origin?.to ?? selection ?? `/wardrobe/${id}`}
+        backLabel={origin?.label ?? (selection ? '返回衣橱' : '返回单品')}
         backState={origin ? origin.state : returnState}
       />
       {!item ? (
@@ -212,33 +168,6 @@ export function LifecyclePage() {
       >
         {draft && (
           <>
-            {draft.action === 'retire' && (
-              <>
-                {impact.isFetching && <p role="status">正在核对退出影响…</p>}
-                {impact.error && <p role="alert">{impact.error.message}</p>}
-                {impact.data && <ExitImpactView impact={impact.data} />}
-                <Button
-                  variant="outline"
-                  disabled={operation.sending || impact.isFetching}
-                  onClick={async () => {
-                    setExitAck(false)
-                    const latest = await impact.refetch()
-                    if (!latest.isError) operation.discard()
-                  }}
-                >
-                  重新核对退出影响
-                </Button>
-                <label className="organization-check">
-                  <input
-                    type="checkbox"
-                    checked={exitAck}
-                    disabled={!impact.data || impact.isFetching || impact.isError || operation.busy}
-                    onChange={(e) => setExitAck(e.target.checked)}
-                  />
-                  已核对全部季节影响，确认实际退出
-                </label>
-              </>
-            )}
             <LifecycleForm
               draft={draft}
               setDraft={(d) => {
@@ -247,10 +176,6 @@ export function LifecyclePage() {
               }}
               subtypes={(subtypes.data ?? []).filter((s) => s.category === item?.category)}
               busy={busy}
-              submitDisabled={
-                draft.action === 'retire' &&
-                (!exitAck || !impact.data || impact.isFetching || impact.isError)
-              }
               onSave={send}
               onAddSubtype={() => {
                 subtypeFocus.current = document.activeElement as HTMLElement
@@ -274,7 +199,7 @@ export function LifecyclePage() {
                   const latest = await query.refetch()
                   if (latest.data && !latest.isError) {
                     operation.discard()
-                    setDraft({ ...draft, version: latest.data.version })
+                    setDraft({ ...draft, version: latest.data.version, confirmed: false })
                     setDirty(true)
                   }
                 }}

@@ -7,7 +7,7 @@ const options = [
     mode: 'normal',
     label: '正常推荐',
     short: '正常推荐',
-    detail: '按本次条件和偏好搭配，不参考穿着记录。',
+    detail: null,
   },
   {
     mode: 'avoid_recent',
@@ -31,8 +31,9 @@ export function RotationChoice({
   onChange: (mode: Requirements['rotation_mode']) => void
 }) {
   const helpId = useId()
+  const help = options.find((option) => option.mode === value)?.detail
   return (
-    <fieldset className="rotation-choice" aria-describedby={helpId}>
+    <fieldset className="rotation-choice" aria-describedby={help ? helpId : undefined}>
       <legend>穿搭轮换</legend>
       <div className="rotation-options">
         {options.map(({ mode, label, short }) => (
@@ -49,9 +50,11 @@ export function RotationChoice({
           </label>
         ))}
       </div>
-      <p id={helpId} aria-live="polite" aria-atomic="true">
-        {options.find((option) => option.mode === value)?.detail}
-      </p>
+      {help && (
+        <p id={helpId} aria-live="polite" aria-atomic="true">
+          {help}
+        </p>
+      )}
     </fieldset>
   )
 }

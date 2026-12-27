@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { id, mockAudit, revision } from './content-audit-fixtures'
+import { careGarment } from './care-fixtures'
 
 for (const [width, height] of [
   [320, 568],
@@ -7,128 +8,58 @@ for (const [width, height] of [
   [844, 390],
   [1280, 900],
 ]) {
-  test(`usage totals, independent filters and narrow layout ${width}x${height}`, async ({
+  test(`旧统计链接直接回衣橱，保留窄屏操作和空态恢复 ${width}x${height}`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const audit = await mockAudit(page, revision())
+    const unexpected: string[] = []
+    page.on('request', (req) => {
+      const path = new URL(req.url()).pathname
+      if (
+        /^\/api\/v1\/(wardrobe\/(care|usage)|garments\/usage|inventory|seasonal-sessions|supply-plans)/.test(
+          path,
+        )
+      )
+        unexpected.push(path)
+    })
+    const item = { ...careGarment(1), name: '长名称'.repeat(30) }
     let state = 'normal'
-    let longName = false
-    let hold: Promise<void> | null = null
-    await page.route('**/api/v1/wardrobe/usage?*', async (route) => {
-      if (hold) await hold
-      const url = new URL(route.request().url())
-      const range = url.searchParams.get('range')
-      const view = url.searchParams.get('view')
-      const offset = Number(url.searchParams.get('offset'))
-      if (state === 'error') return route.abort()
+    await page.route('**/api/v1/garments?*', (route) => {
+      if (state === 'error')
+        return route.fulfill({
+          status: 422,
+          json: { error: { code: 'INVALID', message: '读取失败' }, request_id: id(99) },
+        })
       return route.fulfill({
         json: {
-          data: {
-            range,
-            view,
-            as_of: '2026-10-30',
-            window_start: state === 'empty' ? null : '2026-10-01',
-            timezone: 'Asia/Shanghai',
-            total_garments: state === 'empty' ? 0 : 500,
-            recorded_garments: state === 'empty' ? 0 : 50,
-            unrecorded_garments: state === 'empty' ? 0 : 450,
-            recorded_ratio: state === 'empty' ? null : 0.1,
-            total_items: state === 'empty' ? 0 : 50,
-            offset,
-            limit: 20,
-            next_offset: state === 'empty' || offset ? null : 20,
-            items:
-              state === 'empty'
-                ? []
-                : [
-                    {
-                      garment_id: id(20),
-                      name: longName ? '长名称'.repeat(30) : '浅蓝色棉质衬衫',
-                      category: 'top',
-                      image_url: '/audit-assets/item.svg',
-                      availability: 'available',
-                      created_at: '2026-10-29T00:00:00Z',
-                      wear_days: view === 'worn' ? 5 : 0,
-                      last_worn_on: '2026-09-01',
-                    },
-                    {
-                      garment_id: id(21),
-                      name: '暂不可穿的单品',
-                      category: 'top',
-                      image_url: '/audit-assets/missing.png',
-                      availability: 'unavailable',
-                      created_at: '2026-10-29T00:00:00Z',
-                      wear_days: view === 'worn' ? 2 : 0,
-                      last_worn_on: null,
-                    },
-                  ],
-          },
+          data: { items: state === 'empty' ? [] : [item], next_cursor: null },
           request_id: id(99),
         },
       })
     })
-    await page.goto('/wardrobe')
-    await page.getByRole('button', { name: '更多衣橱工具' }).click()
-    await page.getByText('整理与统计', { exact: true }).click()
-    await page.getByRole('link', { name: '穿着统计', exact: true }).click()
-    await expect(page.getByText('50 / 500 件当前衣服')).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    for (const control of await page
-      .locator('.usage-ranges button, .usage-view, .usage-item-actions a')
-      .all()) {
-      const box = (await control.boundingBox())!
-      expect(box.width).toBeGreaterThanOrEqual(44)
-      expect(box.height).toBeGreaterThanOrEqual(44)
-    }
-    await page.screenshot({ path: info.outputPath('usage.png'), fullPage: true })
-    longName = true
-    await page.reload()
-    await expect(page.locator('.usage-card').first()).toContainText('长名称'.repeat(30))
-    await page.screenshot({ path: info.outputPath('usage-long-name.png'), fullPage: true })
-    await page.getByRole('button', { name: '下一页' }).click()
-    await expect(page).toHaveURL(/offset=20/)
-    await expect(page.getByRole('heading', { name: '常穿单品', exact: true })).toBeFocused()
-    let release!: () => void
-    hold = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.getByRole('button', { name: '近 90 天' }).click()
-    await expect(page).not.toHaveURL(/offset=/)
-    await expect(page.getByRole('status')).toContainText('正在读取所选范围')
-    await expect(page.getByRole('button', { name: '近 90 天' })).toBeFocused()
-    await expect(page.getByRole('button', { name: '期间无记录 · 正在读取' })).toBeVisible()
-    release()
-    hold = null
-    await page.getByRole('button', { name: '期间无记录 · 450' }).click()
-    await expect(page.locator('.usage-card').first()).toContainText('期间无记录')
-    await page.reload()
-    await expect(page.getByRole('button', { name: '近 90 天' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await page.getByRole('link', { name: '围绕这件搭配' }).focus()
-    const bounds = (await page.getByRole('link', { name: '围绕这件搭配' }).boundingBox())!
-    if (width <= 760)
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(
-        (await page.locator('.sidebar').boundingBox())!.y,
-      )
-    await page.addStyleTag({
-      content: '.usage-page {font-size:20px} .usage-page p,.usage-page h3{font-size:20px}',
-    })
+    await page.goto('/wardrobe/usage?range=90&view=unrecorded&offset=20')
+    await expect(page).toHaveURL('/wardrobe')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: '我的衣橱' })).toBeVisible()
+    await expect(main.getByRole('navigation', { name: '衣橱视图' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: /^(洗衣|统计|整理|单品)$/ })).toHaveCount(0)
+    await expect(page.locator('.garment-card').first()).toContainText(item.name)
+    await page.screenshot({ path: info.outputPath('wardrobe-long-name.png') })
+    await page.addStyleTag({ content: '.garment-card h3 {font-size:20px}' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     state = 'empty'
     await page.reload()
-    await expect(page.getByText('先把衣服放进衣橱')).toBeVisible()
+    await expect(main.getByRole('link', { name: '开始录入' })).toBeVisible()
     state = 'error'
     await page.reload()
-    await expect(page.getByRole('button', { name: '重新读取利用情况' })).toBeVisible({
-      timeout: 15000,
-    })
+    const retry = page.getByRole('button', { name: '重试读取衣橱' })
+    await expect(retry).toBeVisible({ timeout: 15000 })
     state = 'normal'
-    await page.getByRole('button', { name: '重新读取利用情况' }).click()
-    await expect(page.getByText('50 / 500 件当前衣服')).toBeVisible()
+    await retry.click()
+    await expect(main.getByRole('heading', { name: item.name })).toBeVisible()
+    expect(unexpected).toEqual([])
     expect(audit.writes).toEqual([])
     expect(audit.errors).toEqual([])
   })

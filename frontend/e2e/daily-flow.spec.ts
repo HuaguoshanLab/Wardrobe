@@ -67,6 +67,54 @@ test('首页只推荐可用单品，指定后保留草稿和衣橱筛选，未�
   expect(audit.errors).toEqual([])
 })
 
+test('手动天气只标出缺失项，窄屏可快捷填入并恢复草稿', async ({ page }, info) => {
+  const audit = await everydayWardrobe(page)
+  await page.goto('/outfits/prepare')
+  await page.getByText(/^天气与城市/).click()
+  await page.getByRole('button', { name: '手动填写' }).click()
+  const temperature = page.getByLabel('手动温度（℃）')
+  const condition = page.getByLabel('天气现象')
+  await temperature.fill('15')
+  await page.getByRole('button', { name: '核对条件' }).click()
+  await expect(condition).toBeFocused()
+  await expect(condition).toHaveAccessibleDescription('请选择或填写天气现象')
+  await expect(temperature).toHaveAttribute('aria-invalid', 'false')
+  await expect(page.getByRole('alert')).toHaveText('请选择或填写天气现象')
+  const errorBox = await page.getByRole('alert').boundingBox()
+  const conditionBox = await condition.boundingBox()
+  expect(errorBox!.x).toBeCloseTo(conditionBox!.x, 0)
+  await page.screenshot({ path: info.outputPath('weather-required.png'), scale: 'css' })
+  const group = page.getByRole('group', { name: '常见天气' })
+  const rain = group.getByRole('button', { name: '小雨' })
+  await rain.click()
+  await expect(condition).toHaveValue('小雨')
+  await expect(rain).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.reload()
+  await expect(temperature).toHaveValue('15')
+  await expect(condition).toHaveValue('小雨')
+  await expect(rain).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('日常', { exact: true }).check()
+  await expect(page.getByLabel('日常', { exact: true })).toBeChecked()
+  for (const width of [320, 375, 430]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(group.getByRole('button')).toHaveCount(5)
+    for (const button of await group.getByRole('button').all()) {
+      const box = await button.boundingBox()
+      expect(box!.width).toBeGreaterThanOrEqual(44)
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await page.screenshot({ path: info.outputPath(`weather-${width}.png`), scale: 'css' })
+  }
+  await condition.fill('小雨转晴')
+  await expect(rain).toHaveAttribute('aria-pressed', 'false')
+  expect(audit.writes).toEqual([])
+  expect(audit.errors).toEqual([])
+})
+
 test('从今日穿搭进入日历，补记保留日期，返回不产生空草稿', async ({ page }) => {
   const audit = await everydayWardrobe(page)
   await page.goto('/')
@@ -99,7 +147,7 @@ test('从今日穿搭进入日历，补记保留日期，返回不产生空草�
   expect(audit.errors).toEqual([])
 })
 
-test('常用手机尺寸首屏可直接生成，最窄屏可滚动到按钮，底栏不遮挡', async ({ page }) => {
+test('常用手机尺寸首屏可直接生成，最窄屏可滚动到按钮，底栏不遮挡', async ({ page }, info) => {
   const audit = await everydayWardrobe(page)
   for (const [width, height] of [
     [390, 844],
@@ -119,6 +167,7 @@ test('常用手机尺寸首屏可直接生成，最窄屏可滚动到按钮，�
     const generate = page.getByRole('button', { name: '生成搭配', exact: true })
     await expect(page.getByLabel('通勤', { exact: true })).toBeVisible()
     await expect(generate).toBeVisible()
+    await page.screenshot({ path: info.outputPath(`conditions-${width}.png`), scale: 'css' })
     if (width === 320) await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const button = (await generate.boundingBox())!
     const nav = (await page.getByRole('navigation').boundingBox())!

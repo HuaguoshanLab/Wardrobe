@@ -92,38 +92,16 @@
   font-weight: 500;
   color: var(--foreground, #273b32);
 }
-.item-status-fields .item-decisions input {
-  width: 100%;
-  z-index: 1;
-}
-.item-status-fields .item-decisions input:disabled {
-  cursor: default;
-}
 .item-status-fields .wear-options .option-check {
   margin-left: auto;
 }
 .item-status-fields .wear-options svg {
   flex-shrink: 0;
 }
-.item-status-fields .item-decisions button[aria-pressed='true'] span,
-.item-status-fields .item-decisions input:checked + span {
+.item-status-fields .item-decisions button[aria-pressed='true'] span {
   color: var(--primary);
   background: var(--soft);
   font-weight: 600;
-}
-.detail-editor .item-status-fields .intent-options {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.item-status-fields .intent-options span {
-  font-size: 14px;
-  padding-inline: 2px;
-}
-.detail-editor .item-status-fields textarea {
-  width: 100%;
-  resize: vertical;
-  font-size: 16px;
-  min-height: 68px;
 }
 .detail-editor .status-retire {
   display: flex;
@@ -145,9 +123,6 @@
   cursor: default;
 }
 @media (max-width: 359px) {
-  .detail-editor .item-status-fields .intent-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .item-status-fields .wear-options span {
     padding-inline: 8px;
     font-size: 14px;

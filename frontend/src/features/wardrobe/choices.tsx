@@ -4,16 +4,18 @@ export function Choices({
   selected,
   onChange,
   disabled = false,
+  hideLabel = false,
 }: {
   label: string
   options: Record<string, string>
   selected: string[]
   onChange: (value: string) => void
   disabled?: boolean
+  hideLabel?: boolean
 }) {
   return (
     <fieldset className="wardrobe-choice-group" disabled={disabled}>
-      <legend>{label}</legend>
+      <legend className={hideLabel ? 'sr-only' : undefined}>{label}</legend>
       <div className="wardrobe-chips" data-multiple={label.includes('可多选')}>
         {Object.entries(options).map(([value, name]) => (
           <button

@@ -20,10 +20,8 @@ def read(gid):
 
 
 def act(gid, action, changes=None, **extra):
-    if action == "retire" and "impact_token" not in extra:
-        response = client.get(f"/api/v1/organization/{gid}/exit-impact")
-        if response.status_code == 200:
-            extra["impact_token"] = response.json()["data"]["token"]
+    if action == "retire":
+        extra.setdefault("confirm_retirement", True)
     return client.post(
         f"/api/v1/garments/{gid}/lifecycle",
         headers=headers(),
@@ -92,10 +90,27 @@ def test_storage_repair_decision_and_availability_are_separate(wardrobe):  # noq
         == 200
     )
     assert read(gid)["lifecycle"]["unavailable_reason"] == "washing"
-    assert act(gid, "decision", {"decision": "keep", "decision_reason": "纪念"}).status_code == 200
-    assert act(gid, "decision", {"decision": "pending"}).status_code == 200
+    before = read(gid)
+    for state in ("keep", "pending", "undecided"):
+        assert act(gid, "decision", {"decision": state}).status_code == 422
+    assert act(gid, "profile", {"decision": "pending"}).status_code == 422
+    assert read(gid) == before
+
+
+def test_retire_needs_current_version_and_explicit_confirmation(wardrobe):  # noqa: F811
+    gid = wardrobe[0]
+    changes = {"exit_reason": "sold"}
+    before = read(gid)
+    for value in (False, "true", 1):
+        assert act(gid, "retire", changes, confirm_retirement=value).status_code == 422
+    assert act(gid, "retire", {}).status_code == 422
+    assert act(gid, "profile", {"notes": "备注"}, confirm_retirement=True).status_code == 422
+    assert act(gid, "retire", changes, impact_token="旧凭据").status_code == 422
+    assert read(gid) == before
+    assert history(gid)["items"] == []
+    assert act(gid, "profile", {"notes": "新资料"}).status_code == 200
+    assert act(gid, "retire", changes, expected_version=before["version"]).status_code == 409
     assert read(gid)["ownership"] == "owned"
-    assert act(gid, "decision", {"decision": "undecided"}).status_code == 200
 
 
 def test_retire_idempotence_concurrency_restore_correction_and_delete(wardrobe):  # noqa: F811
@@ -104,9 +119,7 @@ def test_retire_idempotence_concurrency_restore_correction_and_delete(wardrobe):
     payload = {
         "expected_version": item["version"],
         "action": "retire",
-        "impact_token": client.get(f"/api/v1/organization/{gid}/exit-impact").json()["data"][
-            "token"
-        ],
+        "confirm_retirement": True,
         "occurred_on": TODAY,
         "changes": {"exit_reason": "gifted"},
     }

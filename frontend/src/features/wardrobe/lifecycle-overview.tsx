@@ -1,13 +1,4 @@
-import {
-  Archive,
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  Heart,
-  MapPin,
-  Shirt,
-  Wrench,
-} from 'lucide-react'
+import { Archive, ArrowUpRight, Check, ChevronRight, MapPin, Shirt, Wrench } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import type { Garment } from './api'
 import { GarmentImage } from './image'
@@ -53,13 +44,6 @@ export function LifecycleOverview({
       value: p.condition === 'unknown' ? '状况待补充' : labels.condition[p.condition],
       hint: p.fit === 'unknown' ? '合身情况待补充' : labels.fit[p.fit],
       icon: Check,
-    },
-    {
-      action: 'decision',
-      title: '整理决定',
-      value: labels.decision[p.decision],
-      hint: p.decision_reason || '保留，或留待处理',
-      icon: Heart,
     },
   ] as const
   return (
@@ -199,13 +183,6 @@ export function LifecycleOverview({
                 <dd>
                   {labels.availability[item.availability]}
                   {reason && ` · ${reason}`}（已退出，不参与搭配）
-                </dd>
-              </div>
-              <div>
-                <dt>整理决定</dt>
-                <dd>
-                  {labels.decision[p.decision]}
-                  {p.decision_reason && ` · ${p.decision_reason}`}
                 </dd>
               </div>
             </dl>

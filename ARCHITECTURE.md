@@ -86,7 +86,7 @@ flowchart LR
 | Garment | owner_id、品类、可选属性、状态、媒体引用、version | 图片及品类必填；软删除；默认 available |
 | custom_tag_ids（P2） | Garment JSONB 内标签 UUID 关系 | 服务校验存在性、删除同步移除；未建独立 GarmentTag 表，演进边界见 P2 |
 | GarmentSubtype / LifecycleEvent | 稳定子类引用、追加生命周期事件与前后状态 | W1 迁移；单品共享 version，退出不删除档案及历史图片，见 [W1](docs/W1.md) |
-| InventoryPlan / InventoryDemand | 四季版本化配置、有序稳定需求 ID、规则与目标 JSONB、软删除 | W2 迁移；统计由完整单品派生，同一只读快照计算计数和明细，见 [W2](docs/W2.md) |
+| 历史整理表 | 旧盘点目标、补充计划、整理决定和换季会话 | 仅迁移与备份兼容，保留旧外键和回执 |
 | MediaAsset | 存储键、哈希、MIME、尺寸、原件/衍生关系 | 存储键由后端生成；原件不可被转换覆盖 |
 | ImportBatch / ImportRow | 来源、草稿、version、touched_fields、校验、处理状态、已确认衣服 ID | 晚到 AI 不能覆盖人工修改；一个有效行最多创建一件衣服 |
 | OutfitSession | 当前需求、锁定条件、选定结果、current_job_id、候选列表、version | 映射单独的 LangGraph thread_id；首页从当前会话指针恢复 |
@@ -101,11 +101,7 @@ flowchart LR
 
 数据库在外键、唯一约束和事务层落实幂等与关系完整性。所有权预留仅是结构准备，不能宣称首版已实现多用户安全隔离。
 
-W2 的 `domain/inventory` 负责纯匹配和数量规则，`services/inventory` 在 REPEATABLE READ 事务中读取完整配置和单品，`inventory_config` 负责整季版本、幂等与规则校验；`subtypes` 维护稳定引用与修改影响令牌。前端位于 `features/wardrobe/inventory/`，复用单品编辑、公共面板及操作恢复。统计不写库存、不触发模型。
-
-W3 新增 `supply_plans`、`supply_sources`、`supply_links`、`organization_decisions`：来源保留软删除需求外键及采纳时快照，核销以唯一 garment_id 保留历史事实，决定按单品/原因独立版本。`supply` 负责采购计划与核销，`organization_context` 派生建议，`organization_decisions` 保存人工决定，`organization_process` 计算跨季影响并复用 W1 同事务动作。前端位于 `features/wardrobe/organization/`；具体契约见 [W3](docs/W3.md)。`db/registry` 显式加载全部业务模型，迁移和独立备份控制进程共用，不依赖 API 导入顺序。
-
-W4 新增 `seasonal_sessions`、`seasonal_items`、`seasonal_actions`：固定范围与核对版本、独立动作回执、不可变总结分别持久化。`seasonal_view` 生成只读证据，`seasonal` 管理进度与完成，`seasonal_actions` 在统一衣橱锁和逐项 SAVEPOINT 内复用 W1 动作；前端位于 `features/wardrobe/seasonal/`。完成记录读取自身快照，不再读取当前衣橱。契约与备份版本见 [W4](docs/W4.md)。
+衣橱以单品为准。卡片状态由持有状态、可用性和原因派生。列表与位置查询共用 `catalog_filters`，先匹配再分页。穿着天数由实际穿着记录与快照计算。历史 [W2](docs/W2.md)、[W3](docs/W3.md) 和 [W4](docs/W4.md) 的表不参与日常状态变更。入口和返回规则见[衣橱流程](docs/plans/wardrobe-organization.md)。
 
 
 P7.1 通过 `services/outfits/manual.py` 同事务写入手动快照、可选穿着和操作回执；与生成提交共享 `snapshots.py` 的不可变属性及媒体引用规则。前端位于 `features/collections/manual/`，实际穿着聚合仍由 W1 维护；迁移与契约见 [P7.1](docs/P7-1.md)。
@@ -244,9 +240,9 @@ P7.2：`services/outfits/rotation.py` 负责全量实际穿着聚合，`domain/r
 
 P7.3：`db/feedback.py` 维护附属于实际穿着记录的版本化主观反馈，`services/feedback.py` 共用父记录行锁与回执事务；前端 `collections/feedback/` 组合记录和用途选择，`profile` 负责显式条件/偏好传递。迁移、级联删除和备份契约见 [P7.3](docs/P7-3.md)。
 
-P7.4：`services/wear_stats.py` 提供 W1 与利用情况共用的实际穿着聚合；`services/usage.py` 在一致数据库快照中读取完整汇总与单页，不新增表。初始单品锁定复用会话现有 JSON 字段，协议与范围见 [P7.4](docs/P7-4.md)。
+[P7.4](docs/P7-4.md) 保留指定单品的初始锁定。单品穿着天数由 `services/wear_stats.py` 按真实单品、日期去重，独立报表已下线。
 
-P7.5：`services/care.py` 组合现有单品列表、W1 生命周期和基础属性写入；整批/单项回执复用 OperationReceipt，逐项 SAVEPOINT 和统一衣橱锁保护并发与部分成功。前端位于 `features/wardrobe/care/`，不维护第二份洗衣库存。见 [P7.5](docs/P7-5.md)。
+[衣橱多选](docs/P7-5.md)使用同一份衣橱结果。`features/wardrobe/use-wardrobe-list.ts` 管理筛选、分页和滚动位置，`selection.tsx` 负责选衣和交接手动草稿，`care/` 只负责批量核对、提交与恢复。服务端 `services/care.py` 逐件核对版本和资格，成功项保留回执，失败项独立回滚。
 
 P7.6：`services/catalog_filters.py` 共享衣橱筛选条件，`services/locations.py` 在一致快照中派生位置数量及分页；`catalog.py` 复用规范化位置筛选，不保存独立统计。前端 `features/wardrobe/locations/` 提供筛选面板和 W1/P7.5 共用文本选择。契约见 [P7.6](docs/P7-6.md)。
 

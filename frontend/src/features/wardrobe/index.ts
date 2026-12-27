@@ -7,4 +7,5 @@ export { getGarment, getGarments } from './api'
 export type { Garment } from './api'
 
 export { GarmentImage } from './image'
+export { wardrobeReturn } from './return-context'
 export { useWearablePreview } from './use-wearable-preview'

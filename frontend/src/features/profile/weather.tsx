@@ -1,4 +1,4 @@
-import { MapPin, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, RefreshCw } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import { Button } from '../../components/ui/button'
@@ -9,25 +9,68 @@ const temperature = (value: number | null) =>
     ? '未知'
     : new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value)
 
-export function WeatherPanel({ city, draftKey }: { city: City | null; draftKey?: string }) {
+export function WeatherPanel({
+  city,
+  draftKey,
+  manual,
+  onSourceChange,
+}: {
+  city: City | null
+  draftKey: string
+  manual: boolean
+  onSourceChange: (manual: boolean) => void
+}) {
   const location = useLocation()
+  return (
+    <section className="weather-panel">
+      <div className="weather-toolbar">
+        <Link
+          to={`/settings/location?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+          state={{ conditionsDraftKey: draftKey, conditionsDraftCity: city }}
+          className="weather-city"
+          aria-label={city ? `更换城市，当前${city.name}` : undefined}
+        >
+          <MapPin size={16} aria-hidden="true" />
+          {city ? <h2>{city.name}</h2> : '选择城市'}
+          <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+        <div className="weather-source-picker">
+          <select
+            aria-label="天气来源"
+            value={manual ? 'manual' : 'qweather'}
+            onChange={(e) => onSourceChange(e.target.value === 'manual')}
+          >
+            <option value="qweather">自动获取</option>
+            <option value="manual">手动填写</option>
+          </select>
+          <ChevronDown size={16} aria-hidden="true" />
+        </div>
+      </div>
+      {!manual &&
+        (city?.id ? (
+          <WeatherReadings cityId={city.id} />
+        ) : (
+          <div className="weather-fallback">
+            <span>{city ? '手填城市无法自动获取天气' : '未选城市，可直接填写天气'}</span>
+            <button type="button" onClick={() => onSourceChange(true)}>
+              手动填写
+            </button>
+          </div>
+        ))}
+    </section>
+  )
+}
+
+function WeatherReadings({ cityId }: { cityId: string }) {
   const query = useQuery({
-    queryKey: ['weather', city?.id],
-    queryFn: () => getWeather(city!.id!),
-    enabled: !!city?.id,
+    queryKey: ['weather', cityId],
+    queryFn: () => getWeather(cityId),
     retry: false,
     staleTime: 60000,
     refetchInterval: 60000,
   })
   return (
-    <section className="panel profile-panel weather-panel">
-      <span className="eyebrow">TODAY'S WEATHER</span>
-      {city && (
-        <h2>
-          <MapPin size={20} aria-hidden="true" />
-          {city.name}
-        </h2>
-      )}
+    <>
       {query.isFetching && <p role="status">正在查询天气…</p>}
       {query.error && (
         <p className="error" role="alert">
@@ -90,31 +133,18 @@ export function WeatherPanel({ city, draftKey }: { city: City | null; draftKey?:
             ),
         )}
       </div>
-      {query.data && <p className="weather-credit">和风天气 · 今日实况与预报</p>}
       <div className="actions weather-actions">
-        {!city?.id && (
-          <span className="muted">
-            {city ? '手填城市无法自动获取天气' : '选择和风城市可自动获取天气'}
-          </span>
-        )}
-        <Link
-          to={`/settings/location?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          state={{ conditionsDraftKey: draftKey, conditionsDraftCity: city }}
-          className="text-link"
+        {query.data && <p className="weather-credit">和风天气 · 今日实况与预报</p>}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
         >
-          更换城市 →
-        </Link>
-        {city?.id && (
-          <Button
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            <RefreshCw size={15} aria-hidden="true" />
-            {query.error || query.data?.errors.length ? '重试天气' : '刷新天气'}
-          </Button>
-        )}
+          <RefreshCw size={15} aria-hidden="true" />
+          {query.error || query.data?.errors.length ? '重试天气' : '刷新天气'}
+        </Button>
       </div>
-    </section>
+    </>
   )
 }

@@ -2,10 +2,7 @@ import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
-test('usage: actual wear aggregation, explicit anchored generation and current availability', async ({
-  page,
-  request,
-}, info) => {
+test('单品穿着天数、指定衣服生成和实时可穿状态', async ({ page, request }, info) => {
   page.setDefaultTimeout(15000)
   const key = () => ({ 'Idempotency-Key': randomUUID() })
   const upload = await request.post('/api/v1/imports/photos', {
@@ -47,16 +44,21 @@ test('usage: actual wear aggregation, explicit anchored generation and current a
     if (req.method() !== 'GET' && req.url().includes('/api/v1')) writes.push(req.url())
     if (req.method() === 'POST' && req.url().endsWith('/generate')) generations++
   })
+  const history = async () => {
+    const response = await request.get('/api/v1/garments/' + gid + '/lifecycle')
+    expect(response.ok()).toBeTruthy()
+    return (await response.json()).data
+  }
+  expect((await request.get('/api/v1/wardrobe/usage?range=90')).status()).toBe(404)
   await page.goto('/wardrobe/usage?view=unrecorded')
-  const card = page
-    .locator('.usage-card')
-    .filter({ has: page.getByRole('heading', { name, exact: true }) })
-  await expect(card).toContainText('期间无记录')
-  await card.getByRole('link', { name: '围绕这件搭配' }).click()
+  await expect(page).toHaveURL('/wardrobe')
+  expect((await history()).wear_days).toBe(0)
+  await page.goto('/wardrobe/' + gid)
+  await page.getByRole('link', { name: '围绕这件搭配' }).click()
   await expect(page.getByRole('region', { name: '指定搭配单品' })).toContainText(name)
   await page.reload()
   expect(writes).toEqual([])
-  await expect(page.getByRole('heading', { name: '今天想怎么穿？' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '搭配条件', exact: true })).toBeVisible()
   if (!(await page.getByLabel('天气来源').isVisible())) await page.getByText(/^天气与城市/).click()
   await page.getByLabel('天气来源').selectOption('manual')
   await page.getByLabel('手动温度（℃）').fill('20')
@@ -118,20 +120,19 @@ test('usage: actual wear aggregation, explicit anchored generation and current a
       })
     ).json()
   ).data
-  await page.goto('/wardrobe/usage?range=90')
-  await expect(card).toContainText('记录穿着 1 天')
+  await page.goto('/wardrobe/' + gid)
+  expect((await history()).wear_days).toBe(1)
   await page.screenshot({ path: info.outputPath('usage-actual.png'), fullPage: true })
   await request.delete(`/api/v1/wear-records/${first.id}`, {
     headers: { ...key(), 'If-Match': String(first.version) },
   })
   await page.reload()
-  await expect(card).toContainText('记录穿着 1 天')
+  expect((await history()).wear_days).toBe(1)
   await request.delete(`/api/v1/wear-records/${second.id}`, {
     headers: { ...key(), 'If-Match': String(second.version) },
   })
-  await page.goto('/wardrobe/usage?range=90&view=unrecorded')
-  await expect(card).toContainText('期间无记录')
-  await card.getByRole('link', { name: '围绕这件搭配' }).click()
+  expect((await history()).wear_days).toBe(0)
+  await page.getByRole('link', { name: '围绕这件搭配' }).click()
   await expect(page).toHaveURL(new RegExp(`/outfits/prepare\\?anchor=${gid}`))
   await expect(page.getByRole('region', { name: '指定搭配单品' })).toContainText(name)
   const unavailable = await request.patch(`/api/v1/garments/${gid}`, {
@@ -141,7 +142,8 @@ test('usage: actual wear aggregation, explicit anchored generation and current a
   await page.reload()
   await expect(page.getByRole('button', { name: '生成搭配', exact: true })).toBeDisabled()
   await expect(page.getByRole('region', { name: '指定搭配单品' })).toContainText('暂不可穿')
-  await page.getByRole('link', { name: '返回穿着统计' }).click()
-  await expect(card.getByRole('link', { name: '查看可用状态' })).toBeVisible()
+  await page.getByRole('link', { name: '返回单品详情' }).click()
+  await expect(page).toHaveURL('/wardrobe/' + gid)
+  await expect(page.getByRole('link', { name: '围绕这件搭配' })).toHaveCount(0)
   expect(generations).toBe(1)
 })

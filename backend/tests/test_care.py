@@ -48,7 +48,9 @@ def test_washing_roundtrip_preserves_storage_snapshots_and_no_models(wardrobe): 
     assert first["success"] and first["changed"]
     g = first["garment"]
     assert g["availability"] == "unavailable" and g["lifecycle"]["unavailable_reason"] == "washing"
-    assert [g["id"] for g in client.get(ROOT).json()["data"]["items"]] == [str(gid)]
+    assert client.get(ROOT).status_code == 404
+    listed = client.get("/api/v1/garments").json()["data"]["items"]
+    assert [row for row in listed if row["lifecycle"]["unavailable_reason"] == "washing"] == [g]
     last = batch([item(gid, "wash_done", g["version"])]).json()["data"]["items"][0]
     assert last["garment"]["availability"] == "available"
     assert last["garment"]["lifecycle"]["unavailable_reason"] is None
@@ -133,8 +135,8 @@ def test_deleted_tags_and_stale_retired_deleted_demo_items(wardrobe):  # noqa: F
         "VERSION_CONFLICT",
         "NOT_FOUND",
     ]
-    listed = client.get(ROOT + "?group=all").json()["data"]["items"]
-    assert {g["id"] for g in listed} == {str(a), str(d), str(f)}
+    listed = client.get("/api/v1/garments").json()["data"]["items"]
+    assert {g["id"] for g in listed} == {str(a), str(c), str(d), str(f)}
 
 
 @pytest.mark.parametrize(
@@ -159,13 +161,13 @@ def test_batch_boundaries_and_query_pagination(wardrobe):  # noqa: F811
     ids = []
     for _ in range(3):
         page = client.get(
-            ROOT, params={"group": "all", "limit": 2, **({"cursor": cursor} if cursor else {})}
+            "/api/v1/garments", params={"limit": 2, **({"cursor": cursor} if cursor else {})}
         ).json()["data"]
         ids += [g["id"] for g in page["items"]]
         cursor = page["next_cursor"]
     assert len(set(ids)) == 6 and cursor is None
-    assert client.get(ROOT + "?group=unknown").status_code == 422
-    assert client.get(ROOT + "?limit=101").status_code == 422
+    assert client.get(ROOT + "?group=all").status_code == 404
+    assert client.get("/api/v1/garments?limit=101").status_code == 422
 
 
 def test_concurrent_batches_allow_only_one_old_version(wardrobe):  # noqa: F811

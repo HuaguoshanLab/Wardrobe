@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { z } from 'zod'
 import { garmentSchema, type Garment } from '../api'
-import { actionSchema, type CareAction } from './api'
+import { wearLabels, wearState } from '../garment-summary'
+import { actionSchema } from './api'
 
 export const draftSchema = z.object({
-  selected: z.array(garmentSchema).max(20),
+  selected: z
+    .array(garmentSchema)
+    .max(20)
+    .refine((items) => new Set(items.map((g) => g.id)).size === items.length),
   action: actionSchema,
   tag_ids: z.array(z.uuid()).max(30),
   location: z.string().max(120),
@@ -23,15 +27,32 @@ export function readStored<T>(key: string, schema: z.ZodType<T>): T | null {
     return null
   }
 }
-export function useCareDraft(defaultAction: CareAction = 'wash_done') {
-  const [draft, set] = useState(
-    () =>
-      readStored('wardrobe.care.draft', draftSchema) ?? { ...initialDraft, action: defaultAction },
-  )
+const draftKey = 'wardrobe.care.draft'
+
+export function forgetDeletedSelection(id: string) {
+  const draft = readStored(draftKey, draftSchema)
+  if (!draft?.selected.some((g) => g.id === id)) return
+  // 待确认请求与失败回执有各自的快照，绝不改写其载荷。
+  const selected = draft.selected.filter((g) => g.id !== id)
+  try {
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify(selected.length ? { ...draft, selected } : initialDraft),
+    )
+  } catch {
+    // 已删除的单品不会重新提交，下次核对会提示移除失效项。
+    return
+  }
+}
+
+export function useCareDraft() {
+  const [draft, set] = useState(() => readStored(draftKey, draftSchema) ?? initialDraft)
   const [storageError, setStorageError] = useState('')
   function update(next: CareDraft) {
+    // 清空或完成整批后，下一批不能沿用上次选中的标签和位置。
+    if (!next.selected.length) next = initialDraft
     try {
-      localStorage.setItem('wardrobe.care.draft', JSON.stringify(next))
+      localStorage.setItem(draftKey, JSON.stringify(next))
       set(next)
       setStorageError('')
       return true
@@ -40,23 +61,19 @@ export function useCareDraft(defaultAction: CareAction = 'wash_done') {
       return false
     }
   }
-  function toggle(item: Garment) {
-    const exists = draft.selected.some((g) => g.id === item.id)
-    if (!exists && draft.selected.length >= 20) return
-    update({
-      ...draft,
-      selected: exists ? draft.selected.filter((g) => g.id !== item.id) : [...draft.selected, item],
-    })
+  function remove(ids: string[]) {
+    return update({ ...draft, selected: draft.selected.filter((g) => !ids.includes(g.id)) })
   }
-  return { draft, update, toggle, storageError }
+  function toggle(item: Garment) {
+    if (draft.selected.some((g) => g.id === item.id)) return remove([item.id])
+    if (draft.selected.length >= 20 || item.is_demo || item.ownership !== 'owned') return false
+    return update({ ...draft, selected: [...draft.selected, item] })
+  }
+  return { draft, update, remove, toggle, storageError }
 }
 export function status(item: Garment) {
-  if (item.ownership === 'retired') return '已退出衣橱'
+  const state = wearState(item)
+  if (state === 'retired') return '已退出衣橱'
   if (item.is_demo) return '示例单品'
-  if (item.availability === 'available') return '可穿'
-  return (
-    ({ washing: '待洗', repair: '维修中', other: '其他原因不可穿' } as Record<string, string>)[
-      item.lifecycle.unavailable_reason ?? ''
-    ] ?? '暂不可穿（原因未填）'
-  )
+  return wearLabels[state]
 }

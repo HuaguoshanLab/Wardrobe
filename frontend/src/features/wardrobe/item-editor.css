@@ -89,20 +89,6 @@
   gap: 8px;
   margin-bottom: 12px;
 }
-.detail-editor .item-decisions label {
-  position: relative;
-  cursor: pointer;
-  display: flex;
-  margin: 0;
-}
-.detail-editor .item-decisions input {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
 .item-decisions span {
   display: flex;
   align-items: center;
@@ -113,17 +99,6 @@
   border-radius: 12px;
   color: var(--muted);
   background: var(--surface);
-}
-.item-decisions input:checked + span {
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
-  background: var(--soft);
-  font-weight: 600;
-  color: var(--primary);
-}
-.item-decisions input:focus-visible + span {
-  outline: 3px solid var(--primary);
-  outline-offset: 2px;
 }
 .detail-editor :where(input, select, summary, textarea, button) {
   scroll-margin-block: 10px;

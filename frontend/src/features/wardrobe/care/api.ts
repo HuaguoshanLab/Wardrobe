@@ -14,7 +14,7 @@ export const actionSchema = z.enum([
 export type CareAction = z.infer<typeof actionSchema>
 export const actions: Record<CareAction, string> = {
   mark_washing: '标为待洗',
-  wash_done: '洗好了，恢复可穿',
+  wash_done: '恢复可穿',
   tags_add: '添加标签',
   tags_remove: '移除标签',
   location_set: '修改收纳位置',
@@ -48,12 +48,6 @@ void _input
 void _output
 export type CareBatch = z.infer<typeof batchSchema>
 export type CareResult = z.infer<typeof resultSchema>
-export function getCare(params: URLSearchParams) {
-  return api(
-    `/wardrobe/care?${params}`,
-    z.object({ items: z.array(garmentSchema), next_cursor: z.uuid().nullable() }),
-  )
-}
 export const saveCare = (body: CareBatch, key: string) =>
   api('/wardrobe/care/actions', resultSchema, {
     method: 'POST',

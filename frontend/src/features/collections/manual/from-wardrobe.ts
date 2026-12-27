@@ -6,7 +6,21 @@ export type ManualChoice = {
   merge?: () => ManualChoice | null
 }
 
-// Called on a deliberate handoff from the wardrobe. Never replace an unrelated draft or request.
+export function hasManualDraft() {
+  try {
+    if (localStorage.getItem('wardrobe.manual.new.pending')) return true
+    const draft = draftSchema.safeParse(
+      JSON.parse(localStorage.getItem('wardrobe.manual.new.draft') ?? 'null'),
+    )
+    return (
+      draft.success && !!(draft.data.items.length || draft.data.notes || draft.data.mode === 'wear')
+    )
+  } catch {
+    return false
+  }
+}
+
+// 仅响应用户主动选衣，不覆盖其他搭配草稿或待确认请求。
 export function prepareManualSelection(selection: Garment[]): ManualChoice | null {
   const draftKey = 'wardrobe.manual.new.draft'
   const pendingKey = 'wardrobe.manual.new.pending'

@@ -4,25 +4,20 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.db.organization import OrganizationDecision
 from app.db.session import session_factory
 from app.db.wardrobe import Garment
 from app.schemas.lifecycle import LifecycleInput, SubtypeInput
-from app.schemas.organization import DecisionInput
 from app.schemas.wardrobe import (
     Attributes,
-    GarmentDetailView,
     GarmentEdit,
-    ManualDecisionView,
+    GarmentView,
 )
 from app.services.garment_state import check_subtype
 from app.services.lifecycle import apply_action, get_or_create_subtype
 from app.services.operations import receipt, save_receipt
-from app.services.organization_decisions import decide_in, sync_lifecycle
 from app.services.wardrobe import edited_attributes, find_garment, garment_view
 
 # Wear changes have a typed field so they cannot bypass repair completion.
@@ -32,21 +27,6 @@ GROUPS: dict[Literal["profile", "condition", "storage"], set[str]] = {
     "condition": {"condition", "fit"},
     "storage": {"storage", "location"},
 }
-
-
-def detail_view(db: Session, garment: Garment) -> GarmentDetailView:
-    # The lifecycle summary can come from a different inventory reason. Never
-    # substitute that reason's note or version for the user's manual decision.
-    row = db.scalar(
-        select(OrganizationDecision).where(
-            OrganizationDecision.garment_id == garment.id,
-            OrganizationDecision.reason_key == "manual",
-        )
-    )
-    return GarmentDetailView(
-        **garment_view(garment).model_dump(),
-        manual_decision=ManualDecisionView.model_validate(row) if row else None,
-    )
 
 
 def apply_wear(db: Session, garment: Garment, payload: GarmentEdit) -> None:
@@ -87,34 +67,26 @@ def apply_wear(db: Session, garment: Garment, payload: GarmentEdit) -> None:
             occurred_on=payload.occurred_on,
             reason=payload.reason,
         ),
-        sync_decisions=False,
     )
-    if action != "availability":
-        # The user's explicit manual decision below must check the version they read.
-        # Other reasons keep the normal repair workflow.
-        sync_lifecycle(db, garment, action, skip_manual=payload.decision is not None)
 
 
-def save_edit(garment_id: UUID, payload: GarmentEdit, key: str) -> GarmentDetailView:
+def save_edit(garment_id: UUID, payload: GarmentEdit, key: str) -> GarmentView:
     op = f"garment-edit:{garment_id}"
     with session_factory().begin() as db:
-        # Preserve receipts for in-flight edits created before the wear field existed.
+        # 保持旧版普通编辑的请求摘要，断线重发时仍能取回原回执。
         request = payload.model_dump(mode="json")
+        request["decision"] = None
         if payload.wear is None:
             del request["wear"]
         digest, previous = receipt(db, op, key, request)
         if previous:
-            return GarmentDetailView.model_validate(previous.response)
+            return GarmentView.model_validate(
+                {k: v for k, v in previous.response.items() if k != "manual_decision"}
+            )
         garment = find_garment(db, garment_id, lock=True)
         if garment.version != payload.expected_version:
             raise AppError("VERSION_CONFLICT", "单品已更新，请核对最新资料")
-        if not (
-            payload.changes
-            or payload.details
-            or payload.subtype_name
-            or payload.decision
-            or payload.wear
-        ):
+        if not (payload.changes or payload.details or payload.subtype_name or payload.wear):
             raise AppError("EMPTY_EDIT", "没有需要保存的修改", 422)
         if payload.changes.keys() - EDITABLE or payload.details.keys() - set.union(
             *GROUPS.values()
@@ -160,17 +132,7 @@ def save_edit(garment_id: UUID, payload: GarmentEdit, key: str) -> GarmentDetail
                     ),
                 )
         apply_wear(db, garment, payload)
-        if payload.decision:
-            decide_in(
-                db,
-                garment_id,
-                DecisionInput(
-                    garment_version=garment.version,
-                    reason_key="manual",
-                    **payload.decision.model_dump(),
-                ),
-            )
         db.flush()
-        result = detail_view(db, garment)
+        result = garment_view(garment)
         save_receipt(db, op, key, digest, result.model_dump(mode="json"))
         return result

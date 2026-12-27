@@ -7,7 +7,7 @@ from app.core.errors import AppError
 from app.db.session import session_factory
 from app.db.wardrobe import Garment
 from app.schemas.locations import LocationMode
-from app.schemas.wardrobe import GarmentList
+from app.schemas.wardrobe import GarmentList, WearState
 from app.services.catalog_filters import catalog_filters
 from app.services.locations import location_filter
 from app.services.wardrobe import garment_view
@@ -24,8 +24,7 @@ def list_garments(
     tag_id: UUID | None,
     ownership: str = "owned",
     *,
-    unavailable_reason: str | None = None,
-    exclude_demo: bool = False,
+    wear_state: WearState | None = None,
     location_mode: LocationMode | None = None,
     location: str | None = None,
 ) -> GarmentList:
@@ -42,15 +41,11 @@ def list_garments(
                     availability,
                     tag_id,
                     ownership,
-                    exclude_demo=exclude_demo,
+                    wear_state=wear_state,
                 ),
                 *location_filter(location_mode, location),
             )
         )
-        if unavailable_reason:
-            query = query.where(
-                Garment.lifecycle["unavailable_reason"].astext == unavailable_reason
-            )
         if cursor:
             previous = db.get(Garment, cursor)
             if previous is None:

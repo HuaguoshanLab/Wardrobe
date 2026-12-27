@@ -1,2 +1,2 @@
 export { OutfitActions } from './outfit-actions'
-export { prepareManualSelection, type ManualChoice } from './manual/from-wardrobe'
+export { hasManualDraft, prepareManualSelection, type ManualChoice } from './manual/from-wardrobe'

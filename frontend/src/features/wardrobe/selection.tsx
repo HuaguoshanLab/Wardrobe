@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { ChevronDown, MapPin, Shirt, Tags, WashingMachine, Wind, X } from 'lucide-react'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
 import { waitForSheetCleanup } from '../../components/ui/sheet-history'
@@ -31,21 +31,22 @@ export function useWardrobeSelection() {
   const origin = useRef<HTMLButtonElement>(null)
   const exitButton = useRef<HTMLButtonElement>(null)
   const care = useCareDraft()
-  const operation = useCareOperation((failed) => {
-    care.update({
-      ...care.draft,
-      action: failed.length ? care.draft.action : 'wash_done',
-      selected: failed,
-    })
+  const operation = useCareOperation(care.draft.selected, (failed) => {
+    care.update({ ...care.draft, selected: failed })
   })
   return {
     ...care,
     operation,
     active,
     path,
+    manualState: { manualReturn: path },
     origin,
     exitButton,
-    enter: () => void navigate(path, { state: { selectClothes: true }, preventScrollReset: true }),
+    enter: () =>
+      void navigate(path, {
+        state: { selectClothes: true },
+        preventScrollReset: true,
+      }),
     exit: () => void waitForSheetCleanup().then(() => navigate(-1)),
   }
 }
@@ -72,8 +73,10 @@ export function SelectionHeader({
             onReview()
           }}
           disabled={!count || s.operation.busy}
+          aria-label={`已选 ${count} 件`}
+          aria-description="最多选 20 件"
         >
-          已选 {count} 件 <ChevronDown size={16} aria-hidden="true" />
+          已选 {count} / 20 <ChevronDown size={16} aria-hidden="true" />
         </button>
       </h1>
       <button
@@ -94,6 +97,7 @@ export function SelectionActions({
   tagsLoading,
   tagsError,
   retryTags,
+  onTagDeleted,
 }: {
   selection: Selection
   reviewing: boolean
@@ -102,10 +106,11 @@ export function SelectionActions({
   tagsLoading: boolean
   tagsError: boolean
   retryTags: () => void
+  onTagDeleted: (id: string) => void
 }) {
   const { draft, update, operation: op } = s
   const navigate = useNavigate()
-  const [panel, setPanel] = useState<Panel | null>(op.pending ? 'result' : null)
+  const [panel, setPanel] = useState<Panel | null>(op.pending || op.saved ? 'result' : null)
   const [choice, setChoice] = useState<ManualChoice | null>(null)
   const deferred = useRef<(() => void) | null>(null)
   const current = reviewing ? 'selected' : panel
@@ -126,10 +131,10 @@ export function SelectionActions({
         ? '继续手动搭配'
         : current === 'result'
           ? op.pending
-            ? '确认处理结果'
+            ? '操作待确认'
             : '处理结果'
           : isTag
-            ? '整理标签'
+            ? '标签'
             : isPlace
               ? '收纳位置'
               : draft.action === 'wash_done'
@@ -142,14 +147,20 @@ export function SelectionActions({
     deferred.current = null
     void waitForSheetCleanup().then(run)
   }, [current])
+  useEffect(() => {
+    if (panel !== 'result' || !op.completed || op.sending) return
+    // 成功后关闭核对面板，等面板清理历史记录再退出多选。
+    if (!s.storageError) deferred.current = s.exit
+    setPanel(null)
+  }, [panel, op.completed, op.sending, s.exit, s.storageError])
   function close() {
     if (op.sending) return
+    if (current === 'result' && op.saved && !op.pending && !deferred.current) op.dismiss()
     onReviewClose()
     setPanel(null)
   }
   function openManual() {
-    const go = () =>
-      void navigate('/collections/manual', { replace: true, state: { manualReturn: s.path } })
+    const go = () => void navigate('/collections/manual', { replace: true, state: s.manualState })
     if (!current) return go()
     deferred.current = go
     close()
@@ -178,16 +189,20 @@ export function SelectionActions({
         }}
       >
         {op.pending ? (
-          <Button onClick={() => setPanel('result')}>查看上次操作 · 结果待确认</Button>
+          <Button onClick={() => setPanel('result')}>查看待确认操作</Button>
         ) : (
           <>
-            <button
-              disabled={!count}
-              onClick={() => prepare(prepareManualSelection(draft.selected))}
-            >
-              <Shirt aria-hidden="true" />
-              搭配
-            </button>
+            {count ? (
+              <button onClick={() => prepare(prepareManualSelection(draft.selected))}>
+                <Shirt aria-hidden="true" />
+                搭配
+              </button>
+            ) : (
+              <Link to="/collections/manual" replace state={s.manualState}>
+                <Shirt aria-hidden="true" />
+                手动搭配
+              </Link>
+            )}
             {operations.map(([action, label, Icon]) => (
               <button disabled={!count} key={action} onClick={() => change(action)}>
                 <Icon aria-hidden="true" />
@@ -199,7 +214,7 @@ export function SelectionActions({
       </div>
       <Sheet
         title={title}
-        trigger={<span hidden />}
+        trigger={<button hidden type="button" />}
         finalFocus={() =>
           s.origin.current?.isConnected && !s.origin.current.disabled
             ? s.origin.current
@@ -228,8 +243,7 @@ export function SelectionActions({
                   <button
                     aria-label={`取消选择${item.name || '未命名单品'}`}
                     onClick={() => {
-                      s.toggle(item)
-                      if (count === 1) close()
+                      if (s.toggle(item) && count === 1) close()
                     }}
                   >
                     <X size={18} aria-hidden="true" />
@@ -257,7 +271,6 @@ export function SelectionActions({
           <div className="wardrobe-quick-change">
             {(isTag || isPlace) && (
               <CareControls
-                compact
                 draft={draft}
                 busy={op.busy}
                 tags={tags}
@@ -276,14 +289,16 @@ export function SelectionActions({
               ) : (
                 !tagsLoading && (
                   <div className="quick-tag-manager">
-                    {!tags.length && <p>还没有标签，先在这里新建一个。</p>}
-                    <TagManager />
+                    <TagManager onDeleted={onTagDeleted} />
                   </div>
                 )
               ))}
-            {valid ? (
+            {valid && (
               <CareConfirmation
                 onReselect={close}
+                onRemove={(ids) => {
+                  if (s.remove(ids) && ids.length === count) close()
+                }}
                 draft={draft}
                 tags={tags}
                 busy={op.busy}
@@ -292,13 +307,6 @@ export function SelectionActions({
                   op.send(body, selected)
                 }}
               />
-            ) : (
-              (!isTag ||
-                (!tagsError && !tagsLoading && !!tags.length && !draft.tag_ids.length)) && (
-                <p className="muted">
-                  {isTag ? '选择标签后可核对修改。' : '填写新位置，或直接选择已有位置。'}
-                </p>
-              )
             )}
           </div>
         )}
@@ -306,27 +314,17 @@ export function SelectionActions({
           <CareResults
             operation={{
               ...op,
-              dismiss: () => {
-                op.dismiss()
-                close()
-              },
               editRejected: () => {
                 op.editRejected()
                 close()
               },
             }}
-            returnTo="/wardrobe/care"
-            quick={{
-              finish: () => {
-                op.dismiss()
-                deferred.current = s.exit
-                close()
-              },
-              view: (id) => {
-                deferred.current = () =>
-                  void navigate(`/wardrobe/${id}`, { state: { selectionReturn: s.path } })
-                close()
-              },
+            onView={(id) => {
+              deferred.current = () =>
+                void navigate(`/wardrobe/${id}`, {
+                  state: { selectionReturn: s.path },
+                })
+              close()
             }}
             onRetry={() => {
               if (!op.saved) return
@@ -343,8 +341,10 @@ export function SelectionActions({
                   location: location ?? '',
                   selected: op.saved.selected.filter((g) => failed.has(g.id)),
                 })
-              )
+              ) {
+                op.dismiss()
                 setPanel('change')
+              }
             }}
           />
         )}

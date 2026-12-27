@@ -24,7 +24,7 @@ export function CardStatus({
   const busy = editor.op.sending || editor.reading || change.op.sending || change.reading
   const dirty = editor.needsConfirmation || change.dirty
   const pending = !!editor.op.pending || !!change.op.pending
-  // The list omits manual decisions. Fetch their current version only for the tapped card.
+  // 只在用户点开状态时读取这件衣服的最新版本。
   const idle = !editor.session && !change.draft && !pending && !busy
   const query = useQuery({
     queryKey: ['garment', item.id],

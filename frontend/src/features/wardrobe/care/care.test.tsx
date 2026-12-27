@@ -6,8 +6,8 @@ import { MemoryRouter } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { garmentSchema } from '../api'
-import { CarePage } from './page'
-import { initialDraft } from './state'
+import { WardrobePage } from '../page'
+import { forgetDeletedSelection, initialDraft } from './state'
 import type { CareBatch } from './api'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -44,7 +44,7 @@ const server = setupServer(
   http.get('/api/v1/tags', () =>
     HttpResponse.json(envelope([{ id: id(90), name: '日常', version: 1 }])),
   ),
-  http.get('/api/v1/wardrobe/care', ({ request }) => {
+  http.get('/api/v1/garments', ({ request }) => {
     const url = new URL(request.url)
     reads.push(url.search)
     return HttpResponse.json(
@@ -77,7 +77,7 @@ const server = setupServer(
           changed: n === 0,
           code: n === 0 ? 'UPDATED' : 'STATE_CONFLICT',
           message: n === 0 ? '已完成' : '已改为维修',
-          garment: n === 0 ? garment(1) : null,
+          garment: n === 0 ? garment(Number(i.garment_id.slice(-12))) : null,
         })),
       }),
     )
@@ -93,165 +93,291 @@ afterEach(() => {
   reads = []
   writes = []
   lose = false
+  localStorage.clear()
+  sessionStorage.clear()
 })
-function mount(path = '/') {
+function mount() {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter initialEntries={[path]}>
-        <CarePage />
+      <MemoryRouter
+        initialEntries={['/wardrobe', { pathname: '/wardrobe', state: { selectClothes: true } }]}
+      >
+        <WardrobePage />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
-it('keeps explicit cross-page selection through filters and reload without sending', async () => {
-  const user = userEvent.setup()
-  const view = mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.click(screen.getByRole('button', { name: '加载更多单品' }))
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 3' }))
-  await user.type(screen.getByLabelText('搜索单品'), '不存在')
-  await screen.findByText('没有符合条件的单品')
-  await user.click(screen.getByRole('button', { name: '只看已选（2）' }))
-  expect(screen.getByRole('checkbox', { name: '选择：单品 1' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: '选择：单品 3' })).toBeChecked()
-  expect(screen.queryByRole('checkbox', { name: '选择：单品 2' })).not.toBeInTheDocument()
-  view.unmount()
-  mount()
-  await screen.findByRole('button', { name: '只看已选（2）' })
-  expect(writes).toEqual([])
-})
-it('rechecks current versions, recovers the exact request after a lost response and keeps only failures', async () => {
-  const user = userEvent.setup()
-  let view = mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.click(screen.getByRole('checkbox', { name: '选择：单品 2' }))
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'mark_washing')
-  await user.click(screen.getByRole('button', { name: '核对并继续' }))
-  await screen.findAllByText('资料已更新，本次按以上最新状态确认。')
-  expect(writes).toHaveLength(0)
-  lose = true
-  await user.click(screen.getByRole('button', { name: '确认对 2 件执行' }))
-  await screen.findByRole('alert')
-  expect(writes).toHaveLength(1)
-  expect(writes[0].body.items.every((i) => i.expected_version === 2)).toBe(true)
-  view.unmount()
-  view = mount()
-  await screen.findByRole('button', { name: '重发原批量请求' })
-  expect(writes).toHaveLength(1)
-  await user.click(screen.getByRole('button', { name: '重发原批量请求' }))
-  await screen.findByText('成功 1 件，未成功 1 件')
-  expect(writes[1]).toEqual(writes[0])
-  await user.click(screen.getByRole('button', { name: '只看已选（1）' }))
-  expect(screen.getByRole('checkbox', { name: '选择：单品 2' })).toBeChecked()
-  expect(screen.queryByRole('checkbox', { name: '选择：单品 1' })).not.toBeInTheDocument()
-  expect(localStorage.getItem('wardrobe.care.pending')).toBeNull()
-  const results = screen.getByRole('region', { name: '批量操作结果' })
-  expect(results.querySelector('details')).not.toHaveAttribute('open')
-  expect(results).toHaveTextContent('已改为维修')
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'location_clear')
-  await user.click(screen.getByRole('button', { name: '只选未成功项，重新核对' }))
-  expect(screen.getByLabelText('批量操作')).toHaveValue('mark_washing')
-  expect(screen.getByLabelText('批量操作')).toHaveFocus()
-  expect(writes).toHaveLength(2)
-})
-it('enforces explicit 20-item selection without silently selecting the rest', async () => {
+const pick = (n: number) => screen.findByRole('checkbox', { name: '选择：单品 ' + n })
+const button = (name: string) => screen.findByRole('button', { name })
+const seed = (count: number) =>
   localStorage.setItem(
     'wardrobe.care.draft',
     JSON.stringify({
       ...initialDraft,
-      selected: Array.from({ length: 20 }, (_, i) => garment(i + 2)),
+      selected: Array.from({ length: count }, (_, n) => garment(n + 1)),
     }),
+  )
+
+it('保留多选底部五个动作，未选中时不允许提交', async () => {
+  mount()
+  await pick(1)
+  expect(screen.getByRole('link', { name: '手动搭配' })).toHaveAttribute(
+    'href',
+    '/collections/manual',
+  )
+  for (const label of ['标待洗', '洗好了', '标签', '位置'])
+    expect(await button(label)).toBeDisabled()
+  expect(writes).toHaveLength(0)
+})
+
+it('跨页选择后搜索、刷新仍保留已选衣服，不会选中其他衣服', async () => {
+  const user = userEvent.setup()
+  const view = mount()
+  await user.click(await pick(1))
+  await user.click(await button('加载更多'))
+  await user.click(await pick(3))
+  await user.type(screen.getByLabelText('搜索衣服'), '不存在')
+  await waitFor(() =>
+    expect(reads.some((q) => new URLSearchParams(q).get('q') === '不存在')).toBe(true),
+  )
+  await button('已选 2 件')
+  view.unmount()
+  mount()
+  expect(await pick(1)).toBeChecked()
+  expect(await pick(2)).not.toBeChecked()
+  await user.click(await button('加载更多'))
+  expect(await pick(3)).toBeChecked()
+  expect(writes).toHaveLength(0)
+})
+
+it('提交时复核最新版本，丢失响应时原样重发，只保留失败项', async () => {
+  const user = userEvent.setup()
+  let view = mount()
+  await user.click(await pick(1))
+  await user.click(await pick(2))
+  await user.click(await button('标待洗'))
+  await screen.findAllByText('资料已更新，请核对。')
+  expect(writes).toHaveLength(0)
+  lose = true
+  await user.click(await button('确认标为待洗'))
+  await screen.findByRole('alert')
+  expect(writes).toHaveLength(1)
+  expect(
+    writes[0].body.items.every((i) => i.expected_version === 2 && i.action === 'mark_washing'),
+  ).toBe(true)
+  view.unmount()
+  view = mount()
+  await button('重试原操作')
+  expect(writes).toHaveLength(1)
+  await user.click(await button('重试原操作'))
+  await screen.findByText('1 件成功 · 1 件失败')
+  expect(writes[1]).toEqual(writes[0])
+  expect(localStorage.getItem('wardrobe.care.pending')).toBeNull()
+  expect(
+    JSON.parse(localStorage.getItem('wardrobe.care.draft')!).selected.map(
+      (g: { id: string }) => g.id,
+    ),
+  ).toEqual([id(2)])
+  view.unmount()
+  mount()
+  const result = await screen.findByRole('region', { name: '批量操作结果' })
+  expect(result).toHaveTextContent('单品 2')
+  expect(result).not.toHaveTextContent('成功明细')
+  await user.click(await button('重新核对失败项'))
+  expect(await screen.findByText('核对 1 件衣服')).toBeInTheDocument()
+  expect(localStorage.getItem('wardrobe.care.result')).toBeNull()
+  expect(writes).toHaveLength(2)
+})
+
+it('已选 20 件时仍可取消选择，不会静默添加更多衣服', async () => {
+  seed(20)
+  server.use(
+    http.get('/api/v1/garments', () =>
+      HttpResponse.json(envelope({ items: [garment(1), garment(21)], next_cursor: null })),
+    ),
   )
   const user = userEvent.setup()
   mount()
-  expect(await screen.findByRole('checkbox', { name: '选择：单品 1' })).toBeDisabled()
-  await user.click(screen.getByRole('checkbox', { name: '选择：单品 2' }))
-  expect(screen.getByRole('checkbox', { name: '选择：单品 1' })).toBeEnabled()
-  await user.click(screen.getByRole('checkbox', { name: '选择：单品 1' }))
-  expect(JSON.parse(localStorage.getItem('wardrobe.care.draft')!).selected).toHaveLength(20)
-  expect(writes).toEqual([])
-})
-it('requires a nonblank location and handles clear as a separate confirmed action', async () => {
-  const user = userEvent.setup()
-  mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'location_set')
-  await user.type(screen.getByLabelText('新收纳位置'), '  ')
-  expect(screen.getByRole('button', { name: '核对并继续' })).toBeDisabled()
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'location_clear')
-  await user.click(screen.getByRole('button', { name: '核对并继续' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: '确认对 1 件执行' })).toBeEnabled())
-  await user.click(screen.getByRole('button', { name: '确认对 1 件执行' }))
-  await screen.findByText('成功 1 件，未成功 0 件')
-  expect(writes[0].body.items[0]).toMatchObject({
-    action: 'location_clear',
-    location: null,
-    tag_ids: [],
-  })
+  expect(await pick(21)).toBeDisabled()
+  await user.click(await pick(1))
+  expect(await pick(21)).toBeEnabled()
+  expect(await pick(21)).not.toBeChecked()
+  expect(writes).toHaveLength(0)
 })
 
-it('shows the current repair conflict and intended change before any write', async () => {
-  const g = garment(1)
+it('批量位置不可为空，清空需要明确选择并确认', async () => {
+  seed(1)
+  const user = userEvent.setup()
+  mount()
+  await user.click(await button('位置'))
+  await user.type(screen.getByLabelText('新收纳位置'), '  ')
+  expect(screen.queryByText('确认修改收纳位置')).not.toBeInTheDocument()
+  await user.type(screen.getByLabelText('新收纳位置'), '第一层')
+  await screen.findByText('新位置：第一层')
+  await user.click(await button('清空收纳位置'))
+  await button('确认清空收纳位置')
+  expect(writes).toHaveLength(0)
+})
+
+it.each(['标待洗', '洗好了'])('维修中的单品禁止执行%s，不会误改为可穿', async (label) => {
+  seed(1)
   server.use(
     http.get('/api/v1/garments/:gid', () =>
       HttpResponse.json(
         envelope({
-          ...g,
-          version: 3,
+          ...garment(1),
           availability: 'unavailable',
-          lifecycle: { ...g.lifecycle, unavailable_reason: 'repair' },
+          lifecycle: { unavailable_reason: 'repair' },
         }),
       ),
     ),
   )
   const user = userEvent.setup()
   mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.click(screen.getByRole('button', { name: '核对并继续' }))
-  await screen.findByText('当前不是待洗状态，不会恢复可穿。')
-  expect(screen.getByText('目标：可穿')).toBeVisible()
-  expect(screen.getByText(/其中 1 件当前无法执行/)).toBeVisible()
-  expect(writes).toEqual([])
+  await user.click(await button(label))
+  await screen.findByText('维修中 → 保持原状')
+  await user.click(await button('重新选择'))
+  expect(await pick(1)).toBeChecked()
+  expect(writes).toHaveLength(0)
 })
 
-it('previews location changes and returns focus to the editor without clearing selection', async () => {
+it('无法读取单品时点名提示并阻止提交', async () => {
+  seed(1)
+  server.use(http.get('/api/v1/garments/:gid', () => HttpResponse.error()))
   const user = userEvent.setup()
   mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.click(screen.getByRole('button', { name: '更改操作' }))
-  expect(screen.getByLabelText('批量操作')).toHaveFocus()
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'location_set')
-  await user.type(screen.getByLabelText('新收纳位置'), '衣柜三层')
-  await user.click(screen.getByRole('button', { name: '核对并继续' }))
-  await screen.findByText('新位置：衣柜三层')
-  expect(writes).toEqual([])
+  await user.click(await button('标待洗'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('单品 1')
+  expect(await button('确认标为待洗')).toBeDisabled()
+  expect(writes).toHaveLength(0)
 })
 
-it('uses the available-group default only when there is no saved draft', async () => {
-  const user = userEvent.setup()
-  const view = mount('/wardrobe/care?group=available')
-  expect(screen.getByLabelText('批量操作')).toHaveValue('mark_washing')
-  await user.selectOptions(screen.getByLabelText('批量操作'), 'location_clear')
-  view.unmount()
-  mount('/wardrobe/care?group=available')
-  expect(screen.getByLabelText('批量操作')).toHaveValue('location_clear')
-})
-it('names the item that cannot be read and blocks submission until it is resolved', async () => {
+it('回执缺项时保存原请求，不能报告整批成功', async () => {
+  seed(1)
   server.use(
-    http.get('/api/v1/garments/:gid', () =>
+    http.post('/api/v1/wardrobe/care/actions', () => HttpResponse.json(envelope({ items: [] }))),
+  )
+  const user = userEvent.setup()
+  mount()
+  await user.click(await button('标待洗'))
+  await screen.findByText('可穿 → 待洗')
+  await user.click(await button('确认标为待洗'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('结果不完整')
+  expect(localStorage.getItem('wardrobe.care.pending')).not.toBeNull()
+  expect(localStorage.getItem('wardrobe.care.result')).toBeNull()
+})
+
+it('失效对象可在原面板移除，剩余单品需重新核对并明确提交', async () => {
+  seed(2)
+  const user = userEvent.setup()
+  server.use(
+    http.get('/api/v1/garments/' + id(1), () =>
       HttpResponse.json(
-        { error: { code: 'NOT_FOUND', message: '衣服已删除' }, request_id: id(99) },
+        {
+          error: { code: 'NOT_FOUND', message: '衣服不存在或已删除' },
+        },
         { status: 404 },
+      ),
+    ),
+  )
+  mount()
+  await user.click(await button('标待洗'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('单品 1 已不存在')
+  expect(await button('确认标为待洗')).toBeDisabled()
+  await user.click(await button('移除失效项（1 件）'))
+  await screen.findByText('核对 1 件衣服')
+  await screen.findByText('可穿 → 待洗')
+  expect(writes).toHaveLength(0)
+  await user.click(await button('确认标为待洗'))
+  await screen.findByText('1 件已标为待洗')
+  expect(writes[0].body.items.map((item) => item.garment_id)).toEqual([id(2)])
+})
+
+it('核对结果串到其他单品时，不移除、不代替提交', async () => {
+  seed(1)
+  server.use(http.get('/api/v1/garments/:gid', () => HttpResponse.json(envelope(garment(3)))))
+  const user = userEvent.setup()
+  mount()
+  await user.click(await button('标待洗'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('单品信息不匹配')
+  expect(await button('确认标为待洗')).toBeDisabled()
+  expect(screen.queryByText(/移除失效项/)).toBeNull()
+  expect(writes).toHaveLength(0)
+})
+
+it('可主动排除维修项，只对其余单品确认，清空选衣后不复用旧位置', async () => {
+  seed(2)
+  server.use(
+    http.get('/api/v1/garments/' + id(2), () =>
+      HttpResponse.json(
+        envelope({
+          ...garment(2),
+          availability: 'unavailable',
+          lifecycle: { unavailable_reason: 'repair' },
+        }),
       ),
     ),
   )
   const user = userEvent.setup()
   mount()
-  await user.click(await screen.findByRole('checkbox', { name: '选择：单品 1' }))
-  await user.click(screen.getByRole('button', { name: '核对并继续' }))
-  await screen.findByText(/单品 1：/)
-  expect(screen.getByRole('button', { name: '确认对 1 件执行' })).toBeDisabled()
-  expect(writes).toEqual([])
+  await user.click(await button('标待洗'))
+  await user.click(await button('仅保留可处理的 1 件'))
+  await screen.findByText('核对 1 件衣服')
+  expect(writes).toHaveLength(0)
+  await user.keyboard('{Escape}')
+  expect(await pick(2)).not.toBeChecked()
+  await user.click(await button('位置'))
+  await user.type(await screen.findByLabelText('新收纳位置'), '旧柜')
+  await screen.findByText('新位置：旧柜')
+  await user.keyboard('{Escape}')
+  await user.click(await button('清空'))
+  await user.click(await pick(2))
+  await user.click(await button('位置'))
+  expect(await screen.findByLabelText('新收纳位置')).toHaveValue('')
+  expect(writes).toHaveLength(0)
+})
+
+it('删除单品只移除对应选择，不改写待确认载荷和其他单品', () => {
+  seed(2)
+  localStorage.setItem('wardrobe.care.pending', '原始请求')
+  forgetDeletedSelection(id(1))
+  const stored = () => JSON.parse(localStorage.getItem('wardrobe.care.draft')!)
+  expect(stored().selected.map((g: { id: string }) => g.id)).toEqual([id(2)])
+  forgetDeletedSelection(id(2))
+  expect(stored()).toEqual(initialDraft)
+  expect(localStorage.getItem('wardrobe.care.pending')).toBe('原始请求')
+})
+
+it('回执中的快照属于另一件衣服时不报成功，保留同键重试入口', async () => {
+  seed(1)
+  const user = userEvent.setup()
+  server.use(
+    http.post('/api/v1/wardrobe/care/actions', async ({ request }) => {
+      const { items } = (await request.json()) as CareBatch
+      return HttpResponse.json(
+        envelope({
+          items: [
+            {
+              ...items[0],
+              success: true,
+              changed: true,
+              code: 'UPDATED',
+              message: '已完成',
+              garment: garment(2),
+            },
+          ],
+        }),
+      )
+    }),
+  )
+  mount()
+  await user.click(await button('标待洗'))
+  await screen.findByText('可穿 → 待洗')
+  await user.click(await button('确认标为待洗'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('结果不完整')
+  expect(screen.queryByText('1 件已标为待洗')).toBeNull()
+  expect(await button('重试原操作')).toBeEnabled()
+  expect(JSON.parse(localStorage.getItem('wardrobe.care.pending')!).selected[0].id).toBe(id(1))
 })

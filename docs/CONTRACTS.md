@@ -2,7 +2,7 @@
 
 版本：0.7。P1 通用协议、P2 衣橱/导入、P3 偏好/天气及 P4 搭配接口已实现，实际字段见 [OpenAPI](../backend/openapi.json)，操作边界见 [P2](P2.md)。P3 实际语义见 [P3](P3.md)；P4 落地细节见 [P4](P4.md)，历史管理/收藏/日历/备份已落地，接口及格式见 [P5](P5.md)。2026-10-26 审查修正见 [REVIEW](REVIEW.md)。
 
-W1 生命周期接口、状态动作和事件见 [W1](W1.md)；W2 四季目标、统计快照、子类影响见 [W2](W2.md)，W3 补充计划、观察决定与退出影响见 [W3](W3.md)，W4 会话、逐项回执和总结见 [W4](W4.md)。当前导入字段与备份兼容版本见 [导入资料](IMPORT-DETAILS.md)，以生成 OpenAPI 为字段校验依据。
+[衣橱流程](plans/wardrobe-organization.md)串联[录入](IMPORT-DETAILS.md)、[单品](W1.md)、[多选](P7-5.md)和[位置](P7-6.md)。已下线模块只保留历史表和备份恢复兼容。
 
 相关文档：[产品](PRODUCT.md)、[架构](../ARCHITECTURE.md)、[决策](DECISIONS.md)。
 
@@ -140,9 +140,11 @@ P2 Garment 响应不暴露 owner_id/deleted_at，补充 image_url、has_cutout�
 | `GET /taxonomies` | 基础词表 | 提供词表版本与显示名称 |
 | `GET/POST /tags` | 标签列表/新增 | 同名规范化去重 |
 | `PATCH/DELETE /tags/{id}` | 修改/删除自定义标签 | 不改基础词表代码；历史快照不变 |
-| `GET /garments` | 衣橱列表与筛选 | 默认排除已删除，分页 |
-| `GET/PATCH/DELETE /garments/{id}` | 详情、单独调整属性或展示图、删除 | 详情含手动整理决定，更新检查版本，删除保留历史图片 |
-| `POST /garments/{id}/edit` | [单品统一编辑](W1.md) | 普通属性、子类、档案、穿着状态（wear）与手动整理决定（decision）一次保存，完成维修必填维修后状况，校验单品和决定版本，失败整体回滚，按幂等键重试 |
+| `GET /garments` | 单品列表 | 排除已删除单品，默认持有中。筛选在游标分页前完成 |
+| `GET/PATCH/DELETE /garments/{id}` | 单品详情、调整属性或展示图、删除 | 返回 GarmentView，更新检查版本，删除保留历史图片 |
+| `POST /garments/{id}/edit` | [单品统一编辑](W1.md) | 属性、子类、档案和穿着状态一次保存。完成维修需确认状况，失败整体回滚，支持幂等重试 |
+| `POST /garments/{id}/lifecycle` | 单品档案动作 | 退出时需要当前版本、退出去向和显式确认。拒绝旧整理动作 |
+| `POST /wardrobe/care/actions` | [多选操作](P7-5.md) | 最多 20 件，逐件核对洗衣、标签或位置 |
 | `GET /media/{id}` | 应用内媒体访问 | 返回正确内容类型；不泄露磁盘路径 |
 | `GET /imports/template` | 下载固定 Excel 模板 | 明确模板版本和图片插入说明 |
 | `POST /imports/excel` | 上传 `.xlsx` | multipart；返回导入批次和解析 job_id |
@@ -179,6 +181,20 @@ P2 Garment 响应不暴露 owner_id/deleted_at，补充 image_url、has_cutout�
 | `POST /restores/{id}/apply` | 确认恢复 | 令牌绑定已验证文件；先恢复点，再覆盖 |
 
 以上路径全部相对 `/api/v1`，含健康检查及媒体路径；文件响应仅编码方式特殊。P1 落实本阶段通用 schema 和 OpenAPI 生成链路，业务 schema 在各功能阶段实现之前完成，不能要求尚未开发的全部业务 API 在 P1 一次建完。
+
+### 衣橱列表与位置查询
+
+`GET /garments` 和 `GET /wardrobe/locations` 共用名称、品类、季节、场合、标签、持有范围及穿着状态筛选。各条件取交集，先筛选再分页。位置查询始终排除示例，按全部匹配单品计数，不受已选位置限制。
+
+| 参数 | 行为 |
+|---|---|
+| `q` | 衣服名称，界面最多 100 字。忽略首尾空白，大小写不敏感的字面包含匹配。百分号、下划线和反斜线按普通字符处理 |
+| `category`、`season`、`occasion`、`tag_id` | 品类、季节、场合代码和自定义标签 UUID |
+| `ownership` | `owned`（默认）、`retired`、`all`。选「已退出档案」时界面清除穿着状态 |
+| `wear_state` | 匹配持有中单品的卡片状态。可穿取 `available`。不可穿中，待洗取 `washing`，维修中取 `repair`，其余含原因未填的取 `unavailable`。状态缺省时不限 |
+| `availability` | 原有二值条件。旧链接单独指定 `unavailable` 时包含待洗、维修和其他不可用原因。单品写入字段仍只接受 `available` 或 `unavailable` |
+| `location_mode`、`location` | 仅单品明细使用。按[位置契约](P7-6.md)选择全部真实单品、未填写或精确位置 |
+| `limit`、`cursor` | 每页 1～100 件，默认 20 件。单品按创建时间和 ID 倒序，下一页游标为末项 UUID。位置按名称另行分页 |
 
 ## 4. 幂等与并发
 
@@ -291,7 +307,7 @@ data: {"schema_version":1,"job_id":"00000000-0000-4000-8000-000000000002","seq":
 
 P1 落实通用 Pydantic schema、OpenAPI 与最小前端类型生成链路；各业务阶段在实现功能前补齐对应请求/响应 schema。后续以可执行 schema 验证字段，本文维护业务语义和示例。生成类型不得手改。
 
-P2：照片 multipart 字段 files（可重复），Excel 字段 file；上传返回 import_batch_id/job_id/status。确认体为 rows 数组（row_id、expected_version），逐行返回 confirmed/already_confirmed/invalid/version_conflict。草稿 PATCH 可携带 skip=true；重试体 step=conversion/analysis/cutout。媒体 variant=original/cutout/source，source 为原件下载。衣橱筛选参数 q/category/season/occasion/availability/tag_id，limit 1–100、默认 20，created_at/id 倒序，next_cursor 为末项 UUID。
+P2：照片 multipart 字段 files（可重复），Excel 字段 file；上传返回 import_batch_id/job_id/status。确认体为 rows 数组（row_id、expected_version），逐行返回 confirmed/already_confirmed/invalid/version_conflict。草稿 PATCH 可携带 skip=true；重试体 step=conversion/analysis/cutout。媒体 variant=original/cutout/source，source 为原件下载。
 
 P3：偏好 PATCH 为 `{expected_version, preferences}`，preferences 内未出现字段保持原值，null/[] 显式清空。风格/颜色用基础词表；fit=fitted/regular/loose 或 null，thermal=cold_sensitive/heat_sensitive/neutral 或 null。喜欢/避开颜色及 notes 独立保存。位置 PATCH 为 `{expected_version, city}`，city=null 清空。两者必传 Idempotency-Key 并返回各自 version。
 
@@ -315,9 +331,9 @@ P7.2 的模式默认值、冻结统计、结果依据、模型边界及兼容规
 
 P7.3：实际穿着反馈的版本化读写、删除和快照目标校验见 [穿后反馈契约](P7-3.md)。偏好沿用显式版本化保存，不自动写入。
 
-P7.4：只读衣橱利用情况聚合、范围/分页及会话 `anchor_garment_id` 的初始锁定与兼容语义见 [利用情况契约](P7-4.md)。
+P7.4 保留指定单品生成，见[初始锁定与兼容语义](P7-4.md)。原统计查询已下线。
 
-P7.5：日常洗衣、批量标签与位置的逐项校验、确认和回执语义见 [日常管理契约](P7-5.md)。
+P7.5 的洗衣、标签与位置修改见[多选契约](P7-5.md)。原独立洗衣清单已下线。
 
 P7.6：位置聚合、完整统计与分页、精确筛选和示例范围，以及已有位置文本复用见 [位置查找契约](P7-6.md)。
 

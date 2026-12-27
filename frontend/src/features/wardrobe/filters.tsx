@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { Sheet } from '../../components/ui/sheet'
+import { Sheet, SheetFooter } from '../../components/ui/sheet'
 import { Button } from '../../components/ui/button'
+import { Tags } from './tags'
 import { Choices } from './choices'
+import { wearLabels } from './garment-summary'
 import { LocationFilter } from './locations/filter'
 import type { LocationSelection } from './locations/api'
 
@@ -29,31 +31,37 @@ export function CategoryRail({ filters, fields, filter }: Props) {
 }
 
 export function WardrobeFilters({
+  nameSearch,
+  resetAll,
   filters,
   fields,
   filter,
   tags,
   resetExtra,
+  onTagDeleted,
   selectLocation,
 }: Props & {
+  resetAll?: () => void
+  nameSearch: { value: string; change: (value: string) => void }
   tags: { id: string; name: string }[]
   selectLocation: (value: LocationSelection | null) => void
   resetExtra: () => void
+  onTagDeleted: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState(filters.q ?? '')
   const [tagSearch, setTagSearch] = useState('')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const latestFilter = useRef(filter)
-  latestFilter.current = filter
-  useEffect(() => {
-    clearTimeout(timer.current)
-    setSearch(filters.q ?? '')
-  }, [filters.q])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const extraCount = ['occasion', 'availability', 'tag_id', 'ownership'].filter(
-    (key) => filters[key],
+  const state = filters.wear_state ?? (filters.availability ? 'all_unavailable' : '')
+  const stateOptions: Record<string, string> = { '': '全部状态', ...wearLabels }
+  if (state === 'all_unavailable') stateOptions.all_unavailable = '全部不可穿'
+  const extraCount = [state, filters.occasion, filters.tag_id, filters.ownership].filter(
+    Boolean,
   ).length
+  const showTagSearch = tags.length > 8
+  const visibleTags = showTagSearch ? tags.filter((tag) => tag.name.includes(tagSearch)) : tags
+  const toggleFilters = (value: boolean) => {
+    if (!value) setTagSearch('')
+    setOpen(value)
+  }
   const names: Record<string, string> = {
     location_mode:
       filters.location_mode === 'named'
@@ -66,9 +74,12 @@ export function WardrobeFilters({
     category: fields.category?.[filters.category] ?? filters.category,
     season: fields.seasons?.[filters.season] ?? filters.season,
     occasion: fields.occasion_codes?.[filters.occasion] ?? filters.occasion,
-    availability: filters.availability === 'available' ? '可穿' : '暂不可用',
+    wear_state: stateOptions[state],
     tag_id: tags.find((tag) => tag.id === filters.tag_id)?.name ?? '已删除标签',
   }
+  const chips = Object.entries(names).filter(([key]) =>
+    key === 'wear_state' ? state : filters[key],
+  )
   return (
     <div className="wardrobe-controls">
       <div className="wardrobe-search-row">
@@ -78,20 +89,16 @@ export function WardrobeFilters({
             aria-label="搜索衣服"
             type="search"
             placeholder="搜索衣服名称"
-            value={search}
-            onChange={(e) => {
-              const value = e.target.value
-              setSearch(value)
-              clearTimeout(timer.current)
-              timer.current = setTimeout(() => latestFilter.current('q', value), 300)
-            }}
+            maxLength={100}
+            value={nameSearch.value}
+            onChange={(e) => nameSearch.change(e.target.value)}
           />
         </label>
         <LocationFilter filters={filters} onSelect={selectLocation} />
         <Sheet
           title="更多筛选"
           open={open}
-          onOpenChange={setOpen}
+          onOpenChange={toggleFilters}
           trigger={
             <button
               className="wardrobe-more"
@@ -104,25 +111,19 @@ export function WardrobeFilters({
           }
         >
           <div className="wardrobe-extra-filters">
-            <Choices
-              label="档案范围"
-              options={{ '': '持有中', retired: '已退出档案', all: '全部档案' }}
-              selected={[filters.ownership ?? '']}
-              onChange={(value) => filter('ownership', value)}
-            />
-            <Choices
-              label="状态"
-              options={{ '': '全部状态', available: '可穿', unavailable: '暂不可用' }}
-              selected={[filters.availability ?? '']}
-              onChange={(value) => filter('availability', value)}
-            />
-            <Choices
-              label="场合"
-              options={{ '': '全部场合', ...fields.occasion_codes }}
-              selected={[filters.occasion ?? '']}
-              onChange={(value) => filter('occasion', value)}
-            />
-            {tags.length > 8 && (
+            {filters.ownership !== 'retired' && (
+              <Choices
+                label="状态"
+                options={stateOptions}
+                selected={[state]}
+                onChange={(value) => value !== 'all_unavailable' && filter('wear_state', value)}
+              />
+            )}
+            <div className="wardrobe-filter-tags">
+              <strong>自定义标签</strong>
+              <Tags onDeleted={onTagDeleted} />
+            </div>
+            {showTagSearch && (
               <input
                 aria-label="搜索标签"
                 placeholder="搜索标签"
@@ -130,28 +131,44 @@ export function WardrobeFilters({
                 onChange={(e) => setTagSearch(e.target.value)}
               />
             )}
+            {tags.length > 0 && (
+              <Choices
+                label="自定义标签"
+                hideLabel
+                options={{
+                  '': '全部标签',
+                  ...Object.fromEntries(visibleTags.map((tag) => [tag.id, tag.name])),
+                }}
+                selected={[filters.tag_id ?? '']}
+                onChange={(value) => filter('tag_id', value)}
+              />
+            )}
             <Choices
-              label="自定义标签"
-              options={{
-                '': '全部标签',
-                ...Object.fromEntries(
-                  tags
-                    .filter((tag) => tag.name.includes(tagSearch))
-                    .map((tag) => [tag.id, tag.name]),
-                ),
-              }}
-              selected={[filters.tag_id ?? '']}
-              onChange={(value) => filter('tag_id', value)}
+              label="场合"
+              options={{ '': '全部场合', ...fields.occasion_codes }}
+              selected={[filters.occasion ?? '']}
+              onChange={(value) => filter('occasion', value)}
             />
-            {!tags.length && <p className="muted">还没有标签，可在「工具 → 管理标签」中添加。</p>}
-            <p className="muted">选择即生效，每组可选一项。</p>
-            <div className="actions">
-              <Button variant="outline" disabled={!extraCount} onClick={resetExtra}>
-                重置更多筛选
-              </Button>
-              <Button onClick={() => setOpen(false)}>查看结果</Button>
-            </div>
+            <Choices
+              label="档案范围"
+              options={{ '': '持有中', retired: '已退出档案', all: '全部档案' }}
+              selected={[filters.ownership ?? '']}
+              onChange={(value) => filter('ownership', value)}
+            />
           </div>
+          <SheetFooter>
+            <div className="wardrobe-filter-actions">
+              <Button
+                variant="outline"
+                aria-label="重置更多筛选"
+                disabled={!extraCount}
+                onClick={resetExtra}
+              >
+                重置
+              </Button>
+              <Button onClick={() => toggleFilters(false)}>查看结果</Button>
+            </div>
+          </SheetFooter>
         </Sheet>
       </div>
       <div className="season-tabs" role="group" aria-label="季节筛选">
@@ -165,11 +182,10 @@ export function WardrobeFilters({
           </button>
         ))}
       </div>
-      {Object.keys(names).some((key) => filters[key]) && (
-        <div className="wardrobe-active-filters" aria-label="已选筛选">
-          {Object.entries(names)
-            .filter(([key]) => filters[key])
-            .map(([key, name]) => (
+      {chips.length > 0 && (
+        <div className="wardrobe-filter-strip">
+          <div className="wardrobe-active-filters" role="group" aria-label="已选筛选">
+            {chips.map(([key, name]) => (
               <button
                 key={key}
                 data-location={key === 'location_mode'}
@@ -180,6 +196,12 @@ export function WardrobeFilters({
                 <X size={14} aria-hidden="true" />
               </button>
             ))}
+          </div>
+          {resetAll && (
+            <button className="wardrobe-clear-filters" onClick={resetAll}>
+              清除筛选
+            </button>
+          )}
         </div>
       )}
     </div>

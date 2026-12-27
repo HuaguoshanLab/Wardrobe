@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Request
 from app.core.errors import request_id
 from app.schemas.common import Envelope
 from app.schemas.locations import LocationList
+from app.schemas.wardrobe import WearState
 from app.services.locations import list_locations
 
 router = APIRouter(prefix="/wardrobe/locations", tags=["wardrobe-locations"])
@@ -22,6 +23,7 @@ def listing(
     season: str | None = None,
     occasion: str | None = None,
     availability: str | None = None,
+    wear_state: WearState | None = None,
     tag_id: UUID | None = None,
     ownership: Literal["owned", "retired", "all"] = "owned",
 ) -> Envelope[LocationList]:
@@ -37,6 +39,7 @@ def listing(
             availability,
             tag_id,
             ownership,
+            wear_state=wear_state,
         ),
         request_id=request_id(request),
     )

@@ -35,7 +35,6 @@ export function ImportDetailsEditor({
     <>
       <section>
         <h2>分类与当前状况</h2>
-        <p className="muted">如实填写后可用于四季盘点；不确定就保留未知。</p>
         <label>
           子类
           <input

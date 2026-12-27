@@ -121,9 +121,9 @@ export function LocationChoices({
         </span>
       </label>
       {reuse ? (
-        <p className="location-help">选择只填入草稿，保存后生效。</p>
+        <p className="location-help">保存后生效</p>
       ) : (
-        <p className="location-help">按当前衣橱筛选统计 · 不含示例</p>
+        <p className="location-help">当前筛选范围 · 不含示例</p>
       )}
       {!reuse && summary && (
         <div className="location-options location-scope" role="group" aria-label="位置范围">
@@ -196,13 +196,6 @@ export function LocationChoices({
           返回手动填写
         </Button>
       )}
-      <details className="location-count-help">
-        <summary>数量说明</summary>
-        <p>
-          {reuse ? '来自当前持有的真实单品。' : '数量随名称、品类、季节、档案范围等条件变化。'}
-          待洗、维修和换季收纳仍计入实际位置。搜索位置名称不改变“全部位置”和“未填写位置”的数量。
-        </p>
-      </details>
     </div>
   )
 }

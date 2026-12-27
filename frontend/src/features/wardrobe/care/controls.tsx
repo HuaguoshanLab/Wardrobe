@@ -4,8 +4,7 @@ import { actions, type CareAction } from './api'
 import type { CareDraft } from './state'
 
 const groups: { label: string; values: CareAction[] }[] = [
-  { label: '洗衣状态', values: ['mark_washing', 'wash_done'] },
-  { label: '标签整理', values: ['tags_add', 'tags_remove'] },
+  { label: '标签操作', values: ['tags_add', 'tags_remove'] },
   { label: '收纳位置', values: ['location_set', 'location_clear'] },
 ]
 
@@ -15,19 +14,17 @@ export function CareControls({
   tags,
   busy,
   loading = false,
-  compact = false,
 }: {
   draft: CareDraft
   onChange: (d: CareDraft) => void
   tags: { id: string; name: string }[]
   busy: boolean
   loading?: boolean
-  compact?: boolean
 }) {
   const choices = groups.find((group) => group.values.includes(draft.action))
   return (
     <fieldset disabled={busy} className="care-controls">
-      {compact && choices ? (
+      {choices ? (
         <div className="quick-choices" role="group" aria-label={choices.label}>
           {choices.values.map((action) => (
             <button
@@ -40,33 +37,10 @@ export function CareControls({
             </button>
           ))}
         </div>
-      ) : (
-        <label className="care-action-choice">
-          批量操作
-          <select
-            value={draft.action}
-            onChange={(e) => onChange({ ...draft, action: e.target.value as CareAction })}
-          >
-            {groups.map(({ label, values }) => (
-              <optgroup key={label} label={label}>
-                {values.map((v) => (
-                  <option key={v} value={v}>
-                    {actions[v]}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-      )}
+      ) : null}
       {draft.action.startsWith('tags_') && (
         <>
-          {!!tags.length && <p className="muted">只增减选中的标签，其他标签保留。</p>}
-          {loading ? (
-            <p role="status">正在读取标签…</p>
-          ) : (
-            !tags.length && !compact && <p>暂无标签，请先在衣橱的「工具 → 管理标签」中创建。</p>
-          )}
+          {loading && <p role="status">正在读取标签…</p>}
           <div className="care-tags" role="group" aria-label="选择标签">
             {tags.map((t) => (
               <label key={t.id}>
@@ -105,9 +79,7 @@ export function CareControls({
           onChange={(value) => onChange({ ...draft, location: value })}
         />
       )}
-      {draft.action === 'location_clear' && (
-        <p className="notice">将清空所选单品的位置；可穿状态和日常/换季收纳状态保持。</p>
-      )}
+      {draft.action === 'location_clear' && <p className="notice">将清空所选单品的位置。</p>}
     </fieldset>
   )
 }

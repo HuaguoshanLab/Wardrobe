@@ -46,7 +46,7 @@ for (const [width, height] of [
     await page.goto(`/outfits/prepare?anchor=${id(20)}`)
     const anchor = page.getByRole('region', { name: '指定搭配单品' })
     await expect(anchor).toContainText('可穿 · 生成时保留这件')
-    await expect(page.getByRole('heading', { name: '今天想怎么穿？' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '搭配条件', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '开始新的搭配' })).toHaveCount(0)
     await page.getByLabel('本次补充要求').fill('下雨天也要方便走路')
     await page.screenshot({ path: info.outputPath('anchor-ready.png'), fullPage: true })
@@ -55,7 +55,7 @@ for (const [width, height] of [
     await expect(anchor).toContainText('这件衣服暂不可穿')
     await expect(page.getByRole('link', { name: '回到列表处理' })).toHaveAttribute(
       'href',
-      '/wardrobe/usage',
+      '/wardrobe',
     )
     await expect(page.getByRole('button', { name: '生成搭配', exact: true })).toBeDisabled()
     await expect(page.getByLabel('本次补充要求')).toHaveValue('下雨天也要方便走路')

@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import func, select
 from test_backups import confirm, export, validate
-from test_care import ROOT, batch, item, read
+from test_care import batch, item, read
 from test_outfits import client, headers, wardrobe  # noqa: F401
 
 from app.backup import control, database, workflow
@@ -36,6 +36,6 @@ def test_care_receipts_and_events_survive_full_backup_restore(wardrobe, tmp_path
 def test_care_respects_maintenance_barrier(wardrobe, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(get_settings(), "control_root", tmp_path / "control")
     with exclusive():
-        assert client.get(ROOT).status_code == 503
+        assert client.get("/api/v1/garments").status_code == 503
         assert batch([item(wardrobe[0])]).status_code == 503
     assert read(wardrobe[0])["version"] == 1

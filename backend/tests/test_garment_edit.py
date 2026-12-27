@@ -1,4 +1,4 @@
-"""Single-item editing is one write even when several records are affected."""
+"""单品编辑包含多个变更时仍须原子提交。"""
 
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -38,7 +38,6 @@ def test_one_save_one_receipt_and_no_loss_of_laundry_state(wardrobe):  # noqa: F
             "storage": "stored",
         },
         "subtype_name": "薄衬衫",
-        "decision": {"expected_version": 0, "state": "pending", "note": "换季复核"},
     }
     result = submit(gid, version, key=key, **batch)
     assert result.status_code == 200, result.text
@@ -48,11 +47,10 @@ def test_one_save_one_receipt_and_no_loss_of_laundry_state(wardrobe):  # noqa: F
     assert value["seasons"] == ["spring"]
     p = value["lifecycle"]
     assert p["price"] == "0.00" and p["location"] == "卧室" and p["fit"] == "fits"
-    assert p["decision"] == "pending" and p["decision_reason"] == "换季复核"
+    assert "manual_decision" not in value
     assert value["availability"] == "unavailable" and p["unavailable_reason"] == "washing"
     before = history(gid)
     assert [e["action"] for e in before["items"]] == [
-        "decision",
         "storage",
         "condition",
         "profile",
@@ -80,7 +78,9 @@ def test_old_edit_retry_still_matches_after_adding_wear(wardrobe):  # noqa: F811
     }
     with session_factory().begin() as db:
         digest, _ = receipt(db, operation, key["Idempotency-Key"], old_request)
-        save_receipt(db, operation, key["Idempotency-Key"], digest, value)
+        save_receipt(
+            db, operation, key["Idempotency-Key"], digest, {**value, "manual_decision": None}
+        )
     response = submit(gid, value["version"], key=key, changes=old_request["changes"])
     assert response.status_code == 200, response.text
     assert response.json()["data"] == value == read(gid)
@@ -91,7 +91,7 @@ def test_old_edit_retry_still_matches_after_adding_wear(wardrobe):  # noqa: F811
     assert read(gid) == value
 
 
-def test_late_failure_rolls_back_subtype_attributes_events_and_decision(wardrobe):  # noqa: F811
+def test_late_failure_rolls_back_subtype_attributes_events_and_wear(wardrobe):  # noqa: F811
     gid = wardrobe[0]
     before = read(gid)
     events = history(gid)
@@ -102,27 +102,25 @@ def test_late_failure_rolls_back_subtype_attributes_events_and_decision(wardrobe
         changes={"name": "不会保存"},
         details={"source": "purchased", "condition": "worn", "storage": "stored"},
         subtype_name=name,
-        decision={"state": "keep", "expected_version": 0, "note": " "},
+        wear={"state": "available", "after_repair": "good"},
     )
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "REASON_REQUIRED"
+    assert response.json()["error"]["code"] == "INVALID_ACTION"
     assert read(gid) == before and history(gid) == events
     assert name not in [s["name"] for s in client.get("/api/v1/garment-subtypes").json()["data"]]
 
 
-def test_check_both_versions_and_do_not_invent_wear_or_a_decision(wardrobe):  # noqa: F811
+def test_retired_decision_cannot_modify_other_fields(wardrobe):  # noqa: F811
     gid = wardrobe[1]
     base = read(gid)
+    assert "manual_decision" not in base
+    choice = {"expected_version": 0, "state": "observe", "note": "下个月再看"}
     version = base["version"]
-    assert base["manual_decision"] is None
-    choice = {"state": "observe", "note": "下个月再看", "expected_version": 0}
-    saved = submit(gid, version, decision=choice).json()["data"]
-    assert saved["manual_decision"] == {"version": 1, "note": "下个月再看", "state": "observe"}
-    assert saved["version"] == version and saved["lifecycle"]["decision"] == "undecided"
-    assert submit(gid, version, changes={"name": "冲突"}, decision=choice).status_code == 409
-    assert read(gid) == saved
+    assert submit(gid, version, decision=choice).status_code == 422
+    assert submit(gid, version, changes={"name": "冲突"}, decision=choice).status_code == 422
+    assert read(gid) == base
     saved = submit(gid, version, changes={"name": "新名称"}).json()["data"]
-    assert saved["manual_decision"]["state"] == "observe"
+    assert "manual_decision" not in saved
     assert submit(gid, version, details={"condition": "worn"}).status_code == 409
     assert history(gid)["items"] == []
     assert "manual_decision" not in client.get("/api/v1/garments").json()["data"]["items"][0]
@@ -175,12 +173,15 @@ def test_retired_and_concurrent_edits_keep_their_safeguards(wardrobe):  # noqa: 
     assert submit(gid, old["version"], details={"notes": "补充资料"}).status_code == 200
 
 
-def test_one_status_save_keeps_independent_decisions_and_rolls_back_stale_writes(wardrobe):  # noqa: F811
+def test_one_status_save_keeps_archived_fields_and_rolls_back_stale_writes(wardrobe):  # noqa: F811
     gid = wardrobe[0]
     version = read(gid)["version"]
-    decision = {"state": "keep", "note": "经常穿", "expected_version": 0}
+    from app.db.wardrobe import Garment
+
+    with session_factory().begin() as db:
+        db.get(Garment, gid).lifecycle = {"decision": "keep", "decision_reason": "经常穿"}
     key = headers()
-    data = {"wear": {"state": "washing"}, "decision": decision}
+    data = {"wear": {"state": "washing"}}
     r = submit(gid, version, key=key, **data)
     assert r.status_code == 200, r.text
     saved = read(gid)
@@ -188,21 +189,21 @@ def test_one_status_save_keeps_independent_decisions_and_rolls_back_stale_writes
     assert saved["availability"] == "unavailable"
     assert saved["lifecycle"]["unavailable_reason"] == "washing"
     assert saved["lifecycle"]["decision"] == "keep"
-    assert saved["manual_decision"]["note"] == "经常穿"
+    assert "manual_decision" not in saved
     assert submit(gid, version, key=key, **data).json()["data"] == saved
     before = history(gid)
-    assert [e["action"] for e in before["items"]] == ["decision", "availability"]
-    stale = submit(gid, saved["version"], wear={"state": "available"}, decision=decision)
+    assert [e["action"] for e in before["items"]] == ["availability"]
+    stale = submit(gid, version, wear={"state": "available"})
     assert stale.status_code == 409
     assert read(gid) == saved and history(gid) == before
     restored = submit(gid, saved["version"], wear={"state": "available"}).json()["data"]
     assert restored["availability"] == "available"
     assert restored["lifecycle"]["unavailable_reason"] is None
-    assert restored["manual_decision"] == saved["manual_decision"]
+    assert "manual_decision" not in restored
     assert restored["lifecycle"]["decision_reason"] == "经常穿"
 
 
-def test_status_repair_has_no_shortcut_and_checks_manual_version(wardrobe):  # noqa: F811
+def test_status_repair_has_no_shortcut_or_implicit_decisions(wardrobe):  # noqa: F811
     gid = wardrobe[0]
     initial = read(gid)
     observe = {"state": "observe", "note": "", "expected_version": 0}
@@ -211,31 +212,25 @@ def test_status_repair_has_no_shortcut_and_checks_manual_version(wardrobe):  # n
     assert (
         submit(gid, v, wear={"state": "repair"}, details={"condition": "good"}).status_code == 422
     )
-    assert submit(gid, v, decision=observe).status_code == 200
-    assert submit(gid, v, wear={"state": "repair"}, decision=observe).status_code == 409
+    assert submit(gid, v, decision=observe).status_code == 422
+    assert submit(gid, v, wear={"state": "repair"}, decision=observe).status_code == 422
     assert history(gid)["items"] == []
     repairing = submit(gid, v, wear={"state": "repair"}).json()["data"]
     assert repairing["lifecycle"]["condition"] == "needs_repair"
     assert repairing["lifecycle"]["unavailable_reason"] == "repair"
-    assert repairing["manual_decision"]["state"] == "repair"
+    assert "manual_decision" not in repairing
     v = repairing["version"]
     for state in ("washing", "available", "repair", "other", "unavailable"):
         assert submit(gid, v, wear={"state": state}).status_code == 422
     assert read(gid) == repairing
     wear = {"state": "washing", "after_repair": "worn"}
-    choice = {
-        "expected_version": repairing["manual_decision"]["version"],
-        "state": "keep",
-        "note": "已经修好",
-    }
-    result = submit(gid, v, wear=wear, decision=choice)
+    result = submit(gid, v, wear=wear)
     assert result.status_code == 200, result.text
     saved = result.json()["data"]
-    assert saved["manual_decision"]["state"] == "keep"
+    assert "manual_decision" not in saved
     assert saved["lifecycle"]["condition"] == "worn"
     assert saved["lifecycle"]["unavailable_reason"] == "washing"
     assert [e["action"] for e in history(gid)["items"]] == [
-        "decision",
         "repair_complete",
         "repair_start",
     ]

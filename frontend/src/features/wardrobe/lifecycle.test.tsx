@@ -35,21 +35,6 @@ const item = garmentSchema.parse({
 let posts: { key: string | null; body: unknown }[] = []
 const server = setupServer(
   http.get('/api/v1/garments/:id', () => HttpResponse.json(envelope(item))),
-  http.get('/api/v1/organization/:id/exit-impact', () =>
-    HttpResponse.json(
-      envelope({
-        garment_id: id,
-        garment_version: 1,
-        token: 'fresh-preview',
-        rows: [],
-        invalid_sources: [],
-      }),
-    ),
-  ),
-  http.post('/api/v1/organization/:id/process', async ({ request }) => {
-    posts.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
-    return HttpResponse.json(envelope({ ...item, version: 2 }))
-  }),
   http.get('/api/v1/garment-subtypes', () => HttpResponse.json(envelope([]))),
   http.get('/api/v1/garments/:id/lifecycle', () =>
     HttpResponse.json(
@@ -105,14 +90,15 @@ it('只读打开显示未知和无穿着记录，退出必须明确提交', asyn
   expect(posts).toHaveLength(0)
   await user.selectOptions(screen.getByLabelText('退出去向'), 'gifted')
   expect(screen.getByRole('button', { name: '确认退出衣橱' })).toBeDisabled()
-  await user.click(screen.getByLabelText('已核对全部季节影响，确认实际退出'))
+  await user.click(screen.getByLabelText(/确认移出衣橱/))
   await user.click(screen.getByRole('button', { name: '确认退出衣橱' }))
   await waitFor(() => expect(posts).toHaveLength(1))
   expect(posts[0].body).toMatchObject({
-    action: 'gifted',
+    action: 'retire',
+    changes: { exit_reason: 'gifted' },
     occurred_on: today(),
-    garment_version: 1,
-    impact_token: 'fresh-preview',
+    expected_version: 1,
+    confirm_retirement: true,
   })
 })
 
@@ -226,7 +212,7 @@ it('完成维修只提供有效状况，可保持待洗；浏览和选择不立�
   })
 })
 
-it('清空决定原因发送空字符串，撤销决定仍可保存', async () => {
+it('保留历史数据，旧整理意向不再是可编辑的操作', async () => {
   server.use(
     http.get('/api/v1/garments/:id', () =>
       HttpResponse.json(
@@ -238,30 +224,34 @@ it('清空决定原因发送空字符串，撤销决定仍可保存', async () =
     ),
   )
   mount()
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^整理决定：/ }))
-  await user.clear(screen.getByLabelText('决定原因'))
-  await user.click(screen.getByRole('radio', { name: '未决定' }))
-  await user.click(screen.getByRole('button', { name: '保存记录' }))
-  await waitFor(() => expect(posts).toHaveLength(1))
-  expect(posts[0].body).toMatchObject({
-    action: 'decision',
-    changes: { decision: 'undecided', decision_reason: '' },
-  })
+  await screen.findByText('暂无穿着记录')
+  expect(screen.queryByText(/留作备用|整理决定|待处理/)).not.toBeInTheDocument()
+  expect(posts).toHaveLength(0)
 })
 
-it('从换季进入生命周期，刷新后的返回入口仍指向本轮整理', async () => {
-  const returnTo = `/wardrobe/seasonal/${id}?review=todo`
-  const view = mount({ seasonalReturn: returnTo })
-  expect(await screen.findByRole('link', { name: '返回本轮整理' })).toHaveAttribute(
+it.each([
+  { seasonalReturn: `/wardrobe/seasonal/${id}?review=todo` },
+  { careReturn: '/wardrobe/care?group=all' },
+])('旧的返回信息不会打开已经下线的页面 %o', async (state) => {
+  mount(state)
+  expect(await screen.findByRole('link', { name: '返回单品' })).toHaveAttribute(
     'href',
-    returnTo,
+    `/wardrobe/${id}`,
   )
-  view.unmount()
-  mount({ seasonalReturn: returnTo })
-  expect(await screen.findByRole('link', { name: '返回本轮整理' })).toHaveAttribute(
-    'href',
-    returnTo,
-  )
+  expect(posts).toHaveLength(0)
+})
+
+it.each([
+  { path: `/organization/${id}/process`, body: { action: 'sold' } },
+  { path: `/garments/${id}/lifecycle`, body: { action: 'decision' } },
+])('旧请求不再阻塞档案操作或自动重发 %o', async (old) => {
+  const key = `wardrobe.lifecycle.${id}.pending`
+  const pending = JSON.stringify({ ...old, method: 'POST', key: id })
+  localStorage.setItem(key, pending)
+  mount()
+  await screen.findByText('暂无穿着记录')
+  expect(screen.getByRole('button', { name: '补充获得资料' })).toBeEnabled()
+  expect(screen.queryByText('操作结果尚未确认。刷新不会自动重发。')).not.toBeInTheDocument()
+  expect(localStorage.getItem(key)).toBe(pending)
   expect(posts).toHaveLength(0)
 })

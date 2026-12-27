@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
-import { getTags, getTaxonomy, type Garment, type GarmentDetail } from './api'
+import { getTags, getTaxonomy, type Garment } from './api'
 import { getSubtypes, labels } from './lifecycle-api'
 import { StatusControl } from './status-control'
 import { garmentSummary } from './garment-summary'
@@ -30,7 +30,7 @@ export function useDetailInfo(item?: Garment) {
 }
 
 type Info = ReturnType<typeof useDetailInfo>
-type InfoProps = { item: GarmentDetail; info: Info }
+type InfoProps = { item: Garment; info: Info }
 
 export function DetailIdentity({
   item,
@@ -81,7 +81,6 @@ export function DetailFacts({ item, info }: InfoProps) {
     })
     .filter((f) => f.text)
   const p = item.lifecycle
-  const personal = item.manual_decision
   const extra = [
     [
       '状况',
@@ -99,16 +98,6 @@ export function DetailFacts({ item, info }: InfoProps) {
       [p.source && labels.source[p.source], p.price !== null && '¥' + p.price, p.acquired_on]
         .filter(Boolean)
         .join(' · '),
-    ],
-    [
-      '整理',
-      personal?.state === 'observe'
-        ? '继续观察'
-        : personal?.state === 'keep' || personal?.state === 'pending'
-          ? labels.decision[personal.state]
-          : personal?.state !== 'repair' && personal?.state !== 'done' && p.decision !== 'undecided'
-            ? '已记录 · ' + labels.decision[p.decision]
-            : '',
     ],
     ['位置', item.ownership === 'retired' ? p.location : ''],
     ['备注', p.notes],

@@ -17,7 +17,7 @@ test('conditions disclose without generation and nested routes keep navigation a
   await page.goto('/')
   await expect(page.getByLabel('场合', { exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: /^(重新搭配|准备搭配)$/ }).click()
-  await expect(page.getByRole('heading', { name: '今天想怎么穿？' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '搭配条件', exact: true })).toBeVisible()
   await expect(page.getByLabel('风格来源')).not.toBeVisible()
   await page.getByText(/^更多条件/).click()
   await page.getByLabel('风格来源').selectOption('override')

@@ -1,21 +1,7 @@
 import { CalendarDays, Check, CirclePause, Shirt, WashingMachine, Wrench } from 'lucide-react'
-import { EditorGroup } from './editor-group'
 import { labels } from './lifecycle-api'
-import {
-  currentWear,
-  manualChoice,
-  needsReason,
-  type ItemEditor,
-  type WearChange,
-} from './use-item-editor'
+import { currentWear, type ItemEditor, type WearChange } from './use-item-editor'
 import './status-fields.css'
-
-const choices = {
-  undecided: '未决定',
-  observe: '继续观察',
-  keep: '继续保留',
-  pending: '待处理',
-} as const
 
 const options = [
   ['available', '可穿', Shirt],
@@ -27,13 +13,7 @@ const options = [
 export function statusText(editor: ItemEditor) {
   const { base, draft } = editor.session!
   const state = draft.wear?.state ?? currentWear(base)
-  const choice = draft.decision ?? manualChoice(base, draft.wear)
-  return [
-    options.find(([key]) => key === (state === 'other' ? 'unavailable' : state))?.[1],
-    choice.state !== 'undecided' && choices[choice.state],
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  return options.find(([key]) => key === (state === 'other' ? 'unavailable' : state))?.[1] ?? ''
 }
 
 export function StatusFields({
@@ -46,24 +26,10 @@ export function StatusFields({
   onRecord?: () => void
 }) {
   const { base, draft, statusOnly, instant } = editor.session!
-  const here = manualChoice(base, draft.wear)
-  const choice = draft.decision ?? here
   const quick = statusOnly && !recording
-  const reasonChoice = instant && draft.decision ? here : choice
-  const decisionRequired = needsReason(reasonChoice.state)
-  const selectChoice = (state: keyof typeof choices, target: HTMLElement) => {
-    if (state === choice.state) return
-    editor.setChoice({ state }, quick)
-    if (needsReason(state) || (state === 'observe' && (!quick || draft.wear))) {
-      const group = target.closest('.item-status-fields')
-      requestAnimationFrame(() =>
-        group?.querySelector('textarea')?.scrollIntoView?.({ block: 'nearest' }),
-      )
-    }
-  }
   const current = currentWear(base)
   const selected = draft.wear?.state ?? current
-  // Keep the panel height stable until the quick change closes it.
+  // 快捷保存完成前保持面板高度稳定。
   const reasonState = instant ? current : selected
   const finishing = current === 'repair' && selected !== 'repair'
   return (
@@ -101,9 +67,6 @@ export function StatusFields({
           )
         })}
       </div>
-      {selected === 'washing' && draft.wear && !instant && (
-        <p className="muted item-field-note">保存后加入洗衣清单。</p>
-      )}
       {selected === 'repair' && draft.wear && (
         <p className="muted item-field-note">保存后开始维修，暂停用于搭配。</p>
       )}
@@ -139,76 +102,6 @@ export function StatusFields({
             <option value="other">其他</option>
           </select>
         </label>
-      )}
-      {!base.is_demo && (
-        <EditorGroup title="整理意向" summary={choices[choice.state]}>
-          <div
-            className="item-decisions intent-options"
-            role={statusOnly ? 'group' : 'radiogroup'}
-            aria-label="整理意向"
-          >
-            {(Object.keys(choices) as (keyof typeof choices)[]).map((state) => {
-              const label =
-                state === 'undecided' && here.state !== 'undecided' ? '撤销决定' : choices[state]
-              const selected = state === choice.state
-              return statusOnly ? (
-                <button
-                  key={state}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={(e) => selectChoice(state, e.currentTarget)}
-                >
-                  <span>{label}</span>
-                </button>
-              ) : (
-                <label key={state}>
-                  <input
-                    type="radio"
-                    name="item-decision"
-                    checked={selected}
-                    value={state}
-                    onChange={(e) => selectChoice(state, e.currentTarget)}
-                  />
-                  <span>{label}</span>
-                </label>
-              )
-            })}
-          </div>
-          {!draft.decision && base.manual_decision && draft.wear?.state === 'repair' && (
-            <p className="muted item-field-note">原意向随维修暂停，完成后转为观察。</p>
-          )}
-          {!draft.decision && finishing && base.manual_decision?.state === 'repair' && (
-            <p className="muted item-field-note">维修完成后默认继续观察，可改选。</p>
-          )}
-          {base.lifecycle.decision !== 'undecided' &&
-            (!base.manual_decision || base.manual_decision.state === 'undecided') && (
-              <p className="muted item-field-note">
-                已有「{labels.decision[base.lifecycle.decision]}」记录，其他整理原因单独保留。
-              </p>
-            )}
-          {reasonChoice.state !== 'undecided' && (
-            <label>
-              决定原因
-              <textarea
-                rows={2}
-                maxLength={500}
-                required={decisionRequired}
-                aria-label="决定原因"
-                value={reasonChoice.note}
-                placeholder={decisionRequired ? '请写下原因' : '选填'}
-                ref={(el) => {
-                  el?.setCustomValidity(
-                    decisionRequired && !reasonChoice.note.trim() ? '请写下原因' : '',
-                  )
-                }}
-                onChange={(e) => editor.setChoice({ note: e.target.value })}
-              />
-            </label>
-          )}
-          {reasonChoice.state === 'pending' && (
-            <p className="muted item-field-note">仍在衣橱中，退出需另外确认。</p>
-          )}
-        </EditorGroup>
       )}
     </div>
   )

@@ -138,7 +138,7 @@ test('load more and return retain cards and scroll; filters have independent res
   await expect(page).toHaveURL(/category=tops$/)
 })
 
-test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新后只按原内容重试', async ({ page }) => {
+test('点卡片才读取最新穿着状态，遇到冲突保留草稿，断网刷新后只按原内容重试', async ({ page }) => {
   const path = '**/api/v1/garments/' + id
   let reads = 0
   let saved = false
@@ -148,9 +148,6 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
     version: saved ? 3 : attempted.length ? 2 : 1,
     availability: saved ? 'unavailable' : 'available',
     lifecycle: { unavailable_reason: saved ? 'washing' : null },
-    manual_decision: saved
-      ? { state: 'keep', note: '平时常穿', version: 5 }
-      : { state: 'observe', note: '试穿', version: attempted.length ? 4 : 3 },
   })
   await page.route('**/api/v1/garments*', (r) =>
     r.fulfill({ json: envelope({ items: [latest()], next_cursor: null }) }),
@@ -174,21 +171,16 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
   await page.goto('/wardrobe?category=tops')
   const chip = page.locator('button.availability')
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
-  const note = page.getByLabel('决定原因')
+  const note = page.getByLabel('本次说明')
   await expect(chip).toHaveText('可穿')
   expect(reads).toBe(0)
   await chip.click()
-  const intent = page.getByText('整理意向', { exact: true })
-  await expect(page.locator('summary').filter({ hasText: '整理意向' })).toContainText('继续观察')
-  await expect(btn('继续观察')).toBeHidden()
-  await intent.click()
-  await expect(btn('继续观察')).toHaveAttribute('aria-pressed', 'true')
-  await expect(note).toHaveValue('试穿')
+  await expect(btn('待洗')).toBeVisible()
   expect(reads).toBe(1)
-  await btn('继续保留').click()
-  await expect(note).toHaveValue('')
-  await note.fill('平时常穿')
+  await expect(page.getByText('整理意向')).toHaveCount(0)
+  await btn('补记').click()
   await btn('待洗').click()
+  await note.fill('平时常穿')
   expect(attempted).toHaveLength(0)
   await btn('保存状态').click()
   await btn('保留修改并读取最新版本').click()
@@ -206,12 +198,12 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
   await expect(page).toHaveURL(/wardrobe\?category=tops$/)
   expect(attempted[0].body).toMatchObject({
     expected_version: 1,
-    decision: { expected_version: 3 },
+    wear: { state: 'washing' },
   })
   expect(attempted[1].body).toMatchObject({
     expected_version: 2,
     wear: { state: 'washing' },
-    decision: { expected_version: 4, state: 'keep', note: '平时常穿' },
+    reason: '平时常穿',
   })
   expect(attempted[1].key).toBeTruthy()
   expect(attempted[1].key).not.toBe(attempted[0].key)
@@ -219,7 +211,7 @@ test('点卡片才读取整理意向，遇到冲突保留草稿，断网刷新�
   expect(attempted).toHaveLength(3)
 })
 
-test('整理意向点选不误提交旧原因，连点与网络中断只重试同一笔', async ({ page }) => {
+test('旧整理草稿不阻塞待洗，连点与网络中断只重试同一笔', async ({ page }) => {
   const path = '**/api/v1/garments/' + id
   const requests: { body: Record<string, unknown>; key?: string }[] = []
   let release!: () => void
@@ -228,7 +220,9 @@ test('整理意向点选不误提交旧原因，连点与网络中断只重试�
   })
   const latest = () => ({
     ...base,
-    manual_decision: requests.length ? { state: 'observe', version: 1, note: '' } : null,
+    availability: requests.length ? 'unavailable' : 'available',
+    lifecycle: { unavailable_reason: requests.length ? 'washing' : null },
+    version: requests.length ? 2 : 1,
   })
   await page.route(path, (r) => r.fulfill({ json: envelope(latest()) }))
   await page.route(path + '/edit', async (r) => {
@@ -241,27 +235,32 @@ test('整理意向点选不误提交旧原因，连点与网络中断只重试�
     return r.fulfill({ json: envelope(latest()) })
   })
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.addInitScript((id) => {
+    const key = `wardrobe.garment-edit.${id}.pending`
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          path: `/garments/${id}/edit`,
+          method: 'POST',
+          key: id,
+          body: { decision: { state: 'observe' } },
+        }),
+      )
+  }, id)
   await page.goto('/wardrobe/' + id)
   await page.locator('button.detail-state').click()
-  await page.getByText('整理意向', { exact: true }).click()
-  await btn('未决定').click()
-  await btn('继续观察').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(btn('保存状态')).toHaveCount(0)
-  await btn('待处理').click()
-  await page.getByLabel('决定原因').fill('  ')
-  await btn('保存状态').click()
-  await expect(page.getByLabel('决定原因')).toBeFocused()
-  await page.getByLabel('决定原因').fill('只用于待处理')
+  await expect(btn('待洗')).toBeEnabled()
+  await expect(page.getByText('整理意向')).toHaveCount(0)
   expect(requests).toHaveLength(0)
   try {
-    await btn('继续观察').dblclick()
-    await expect(btn('继续观察')).toBeDisabled()
+    await btn('待洗').dblclick()
+    await expect(btn('可穿')).toBeDisabled()
     await expect(btn('待洗')).toBeDisabled()
     await expect(btn('保存状态')).toHaveCount(0)
     await expect.poll(() => requests.length).toBe(1)
-    expect(requests[0].body.decision).toEqual({ state: 'observe', note: '', expected_version: 0 })
-    expect(requests[0].body).not.toHaveProperty('wear')
+    expect(requests[0].body.wear).toEqual({ state: 'washing' })
+    expect(requests[0].body).not.toHaveProperty('decision')
   } finally {
     release()
   }

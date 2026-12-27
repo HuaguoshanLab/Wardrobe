@@ -185,3 +185,24 @@ input[type='checkbox'] {
   border-radius: 8px;
   background: white;
 }
+
+.detail-saved {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  bottom: calc(var(--nav-height, 0px) + 16px);
+  left: calc((100% + var(--rail, 0px)) / 2);
+  transform: translateX(-50%);
+  z-index: 12;
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--primary);
+  color: white;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}

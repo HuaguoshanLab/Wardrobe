@@ -61,7 +61,12 @@ it('expired weather is reference only and never shown for another city', async (
   const renderCity = (value: City) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <WeatherPanel city={value} />
+        <WeatherPanel
+          city={value}
+          draftKey="weather-test"
+          manual={false}
+          onSourceChange={() => {}}
+        />
       </MemoryRouter>
     </QueryClientProvider>
   )

@@ -1,7 +1,5 @@
 """Daily care batches: existing wardrobe facts, durable receipts, per-item savepoints."""
 
-from typing import Literal
-from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
@@ -14,33 +12,11 @@ from app.db.session import session_factory
 from app.db.wardrobe import Tag
 from app.schemas.care import CareBatch, CareItem, CareOutcome, CareResult
 from app.schemas.lifecycle import LifecycleInput
-from app.schemas.wardrobe import Attributes, GarmentList, GarmentView
-from app.services.catalog import list_garments
+from app.schemas.wardrobe import Attributes, GarmentView
+from app.services.garment_state import lock_garment_batch
 from app.services.lifecycle import apply_in
 from app.services.operations import receipt, save_receipt
-from app.services.organization_process import lock_inventory
 from app.services.wardrobe import find_garment, garment_view, patch_garment_in
-
-
-def listing(
-    group: Literal["washing", "available", "all"],
-    q: str,
-    category: str | None,
-    cursor: UUID | None,
-    limit: int,
-) -> GarmentList:
-    return list_garments(
-        limit,
-        cursor,
-        q,
-        category,
-        None,
-        None,
-        "unavailable" if group == "washing" else "available" if group == "available" else None,
-        None,
-        unavailable_reason="washing" if group == "washing" else None,
-        exclude_demo=True,
-    )
 
 
 def change(db: Session, item: CareItem) -> tuple[GarmentView, bool]:
@@ -104,7 +80,7 @@ def execute(payload: CareBatch, key: str) -> CareResult:
         digest, previous = receipt(db, "wardrobe-care", key, payload.model_dump(mode="json"))
         if previous:
             return CareResult.model_validate(previous.response)
-        lock_inventory(db)
+        lock_garment_batch(db)
         results = []
         for item in payload.items:
             body = item.model_dump(mode="json")

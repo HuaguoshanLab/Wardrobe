@@ -71,7 +71,9 @@ test('窄屏内外状态和季节一致，只有可穿的自有单品可以搭�
     await page.goto('/wardrobe')
     const card = page.locator('.garment-card')
     await expect(card.locator('.availability')).toHaveText(label)
-    const seasons = await card.locator('.garment-meta span').innerText()
+    const seasonLabel = card.locator('.garment-meta span')
+    await expect(seasonLabel).toHaveCount(item.seasons.length ? 1 : 0)
+    const seasons = item.seasons.length ? await seasonLabel.innerText() : '季节未标注'
     await card.click()
     await expect(page.locator('button.detail-state')).toHaveText(label)
     await expect(button(page, '更改状态')).toHaveCount(0)
@@ -272,7 +274,7 @@ test('位置发生冲突可保留输入，保留并发更新的换季状态和�
   verify()
 })
 
-test('从筛选结果进入，同一面板编辑档案和整理决定，一次保存后仍在原处', async ({ page }) => {
+test('从筛选结果进入，同一面板编辑档案和穿着状态，一次保存后仍在原处', async ({ page }) => {
   const { store, verify } = await setup(page)
   const edits: Record<string, unknown>[] = []
   await page.route('**/api/v1/garments/' + itemId + '/edit', (route) => {
@@ -282,10 +284,11 @@ test('从筛选结果进入，同一面板编辑档案和整理决定，一次�
       ...store.item,
       version: 2,
       ...body.changes,
-      lifecycle: { ...store.item.lifecycle, ...body.details, decision: body.decision.state },
+      availability: 'unavailable',
+      lifecycle: { ...store.item.lifecycle, ...body.details, unavailable_reason: 'washing' },
     }
     return route.fulfill({
-      json: envelope({ ...store.item, manual_decision: { ...body.decision, version: 1 } }),
+      json: envelope(store.item),
     })
   })
   await page.goto(filters)
@@ -312,32 +315,24 @@ test('从筛选结果进入，同一面板编辑档案和整理决定，一次�
   expect(edits).toHaveLength(0)
   await amount.fill('0.00')
   await page.getByText('单品状态', { exact: true }).click()
-  await page.getByText('整理意向', { exact: true }).click()
-  await page.getByRole('radio', { name: '继续保留' }).check()
-  await button(page, '保存修改').click()
-  await expect(page.getByLabel('决定原因')).toBeFocused()
+  await expect(page.getByText('整理意向')).toHaveCount(0)
+  await button(page, '待洗').click()
   expect(edits).toHaveLength(0)
-  await page.getByLabel('决定原因').fill('  ')
-  await page.getByText('整理意向', { exact: true }).click()
-  await page.getByText('单品状态', { exact: true }).click()
-  await button(page, '保存修改').click()
-  await expect(page.getByLabel('决定原因')).toBeFocused()
-  expect(edits).toHaveLength(0)
-  await page.getByLabel('决定原因').fill('常穿')
   await expect(page.getByRole('dialog')).toHaveCount(1)
   await expect(page).toHaveURL(detail)
   await button(page, '保存修改').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page).toHaveURL(detail)
   await expect(page.getByRole('heading', { name: '周末衬衫' })).toBeVisible()
-  await expect(page.getByText('继续保留', { exact: true })).toBeVisible()
+  await expect(page.locator('button.detail-state')).toHaveText('待洗')
+  expect(edits[0]).not.toHaveProperty('decision')
   await expect(page.getByText('¥0.00', { exact: true })).toBeVisible()
   expect(edits).toEqual([
     expect.objectContaining({
       expected_version: 1,
       changes: { name: '周末衬衫' },
       details: { price: '0.00', fit: 'fits' },
-      decision: { expected_version: 0, state: 'keep', note: '常穿' },
+      wear: { state: 'washing' },
     }),
   ])
   await page.goBack()
@@ -346,7 +341,7 @@ test('从筛选结果进入，同一面板编辑档案和整理决定，一次�
   verify()
 })
 
-test('资料与决定一起保存时丢失响应，刷新不重发，重试保持原版本和键', async ({ page }) => {
+test('资料与状态一起保存时丢失响应，刷新不重发，重试保持原版本和键', async ({ page }) => {
   const { store, verify } = await setup(page)
   const receipts: { key?: string; body: Record<string, unknown> }[] = []
   await page.route('**/api/v1/garments/' + itemId + '/edit', (route) => {
@@ -369,10 +364,7 @@ test('资料与决定一起保存时丢失响应，刷新不重发，重试保�
   await page.getByText('来源与备注', { exact: true }).click()
   await page.getByLabel('单品备注').fill('备用衣服')
   await page.getByText('单品状态', { exact: true }).click()
-  await page.getByText('整理意向', { exact: true }).click()
-  await page.getByRole('radio', { name: '待处理' }).check()
-  await page.getByLabel('决定原因').focus()
-  await page.getByRole('radio', { name: '继续观察' }).check()
+  await button(page, '待洗').click()
   await button(page, '保存修改').click()
   await expect(button(page, '重发同一操作')).toBeEnabled()
   await page.reload()
@@ -384,6 +376,8 @@ test('资料与决定一起保存时丢失响应，刷新不重发，重试保�
   await button(page, '重发同一操作').click()
   await expect(page.getByText('已保存', { exact: true })).toBeVisible()
   expect(receipts).toHaveLength(3)
+  expect(receipts[0].body).not.toHaveProperty('decision')
+  expect(receipts[0].body.wear).toEqual({ state: 'washing' })
   expect(receipts[2]).toEqual(receipts[0])
   expect(receipts[0].key).toBeTruthy()
   expect(receipts[1]).toEqual(receipts[0])

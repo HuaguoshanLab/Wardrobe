@@ -56,7 +56,7 @@ export const getSubtypes = () => api('/garment-subtypes', z.array(subtypeSchema)
 export type LifecycleAction = components['schemas']['LifecycleInput']['action']
 export type LifecycleEvent = z.infer<typeof eventSchema>
 export type Subtype = z.infer<typeof subtypeSchema>
-export const lifecycleNames: Record<LifecycleAction, string> = {
+export const lifecycleNames: Record<LifecycleAction | 'decision', string> = {
   profile: '补充获得资料',
   condition: '更新状况',
   storage: '收纳与取出',
