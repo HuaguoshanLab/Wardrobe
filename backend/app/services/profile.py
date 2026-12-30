@@ -19,15 +19,19 @@ from app.services.operations import owner_id, receipt, save_receipt
 
 def profile(db: Session, *, lock: bool = False) -> Profile:
     owner = owner_id(db)
-    # A new database initializes system_state after Alembic; insert lazily and atomically.
+    query = select(Profile).where(Profile.owner_id == owner)
+    if lock:
+        query = query.with_for_update()
+    existing = db.scalar(query)
+    if existing is not None:
+        return existing
+    # A new database initializes system_state after Alembic. Concurrent first readers
+    # can race to create a profile, so re-read the winning row with the requested lock.
     db.execute(
         insert(Profile)
         .values(owner_id=owner, preferences={}, preference_version=1, location_version=1)
         .on_conflict_do_nothing()
     )
-    query = select(Profile).where(Profile.owner_id == owner)
-    if lock:
-        query = query.with_for_update()
     return db.scalars(query).one()
 
 

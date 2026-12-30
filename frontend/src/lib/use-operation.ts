@@ -52,6 +52,7 @@ export function useOperation(
   const [notice, setNotice] = useState('')
   const mutation = useMutation({
     mutationFn: async (op: Operation) => {
+      setNotice('')
       localStorage.setItem(storageKey, JSON.stringify(op))
       setPending(op)
       const value = await api(op.path, z.json(), {

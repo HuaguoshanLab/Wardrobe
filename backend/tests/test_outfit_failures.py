@@ -46,6 +46,114 @@ def test_invalid_ids_exhaust_one_repair_without_committing(wardrobe):
     assert current()["selected_revision_id"] == original
 
 
+def test_large_condition_report_survives_commit_and_readback(wardrobe):
+    tag = client.post("/api/v1/tags", json={"name": "出行"}).json()["data"]
+    with session_factory().begin() as db:
+        for index, gid in enumerate(wardrobe):
+            garment = db.get(Garment, gid)
+            garment.attributes = {**garment.attributes, "name": f"衣服{index}"}
+    s = session()
+    response = client.patch(
+        f"/api/v1/outfit-sessions/{s['id']}",
+        headers=headers(),
+        json={
+            "expected_version": s["version"],
+            "requirements": {
+                **s["requirements"],
+                "occasion_codes": ["daily"],
+                "style_codes": ["casual"],
+                "season_codes": ["spring"],
+                "custom_tag_ids": [tag["id"]],
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    choice = ModelOutfits(outfits=[Proposal(garment_ids=wardrobe)])
+    with patch("app.services.outfits.calls.fake_outfits", return_value=choice) as provider:
+        saved, job = generate(response.json()["data"])
+    provider.assert_called_once()
+    revision = saved["revisions"][0]
+    notes = revision["unmet_requirements"]
+    assert len(notes) == 25
+    assert job["result"]["outcome"] == "partial"
+    assert job["result"]["unmet_requirements"] == notes
+    assert current()["revisions"][0] == revision
+    assert client.get("/api/v1/outfit-revisions/" + revision["id"]).json()["data"] == revision
+
+
+@pytest.mark.parametrize("unknown", [False, True])
+def test_unavailable_replacement_does_not_call_model_or_discard_old_outfit(wardrobe, unknown):
+    from test_weather import CITY
+
+    from app.services.profile import profile
+
+    before, _ = generate(session())
+    before = client.patch(
+        f"/api/v1/outfit-sessions/{before['id']}",
+        headers=headers(),
+        json={"expected_version": before["version"], "requirements": {}},
+    ).json()["data"]
+    with session_factory().begin() as db:
+        profile(db).city = CITY.model_dump(mode="json")
+    base = before["revisions"][0]
+    target = next(i for i in base["items"] if i["slot"] == "shoes")
+    payload = {
+        "expected_version": before["version"],
+        "base_revision_id": base["id"],
+        "scope": "replace_items",
+        "target_item_ids": [target["item_id"]],
+    }
+    url = f"/api/v1/outfit-sessions/{before['id']}/adjust"
+    key = headers()
+    accepted = client.post(url, headers=key, json=payload)
+    assert accepted.status_code == 202
+    job_id, token = claim()
+    if unknown:
+        with session_factory().begin() as db:
+            db.add(ModelCall(job_id=job_id, step="outfits", attempt=0, state="sent"))
+    with (
+        patch("app.services.outfits.context.get_weather") as weather,
+        patch("app.agent.outfits.model_call") as provider,
+    ):
+        run_job(job_id, token)
+        weather.assert_not_called()
+        provider.assert_not_called()
+    assert client.post(url, headers=key, json=payload).json()["data"] == accepted.json()["data"]
+    job = client.get(f"/api/v1/jobs/{job_id}").json()["data"]
+    if unknown:
+        assert job["status"] == "interrupted"
+        assert job["error"]["code"] == "CALL_RESULT_UNKNOWN"
+    else:
+        assert job["status"] == "succeeded"
+        assert job["result"]["outcome"] == "no_match"
+        assert job["result"]["revision_ids"] == []
+        assert "保留原搭配" in job["result"]["unmet_requirements"][0]
+    assert current()["selected_revision_id"] == base["id"]
+    assert current()["revisions"] == before["revisions"]
+    with session_factory()() as db:
+        calls = list(db.scalars(select(ModelCall.state).where(ModelCall.job_id == job_id)))
+        assert calls == (["sent"] if unknown else [])
+
+
+def test_mixed_batch_commits_good_choice_once_without_correction(wardrobe):
+    good = [wardrobe[i] for i in (0, 2, 4)]
+    raw = {
+        "outfits": [
+            {"garment_ids": ["broken"]},
+            {"garment_ids": [str(uuid4())]},
+            {"garment_ids": list(map(str, good)), "suggestions": [{"category": "bag"}]},
+        ]
+    }
+    with patch("app.agent.outfits.model_call", return_value=raw) as provider:
+        saved, job = generate(session())
+    provider.assert_called_once()
+    assert len(job["result"]["revision_ids"]) == 1
+    items = saved["revisions"][0]["items"]
+    assert [UUID(i["garment_id"]) for i in items if i["source"] == "wardrobe"] == good
+    assert items[-1]["source"] == "suggestion" and items[-1]["slot"] == "bag"
+    assert "未拥有" in items[-1]["description"]
+
+
 def test_response_unknown_is_not_replayed_and_explicit_retry_is_new_job(wardrobe):
     job_id, token = enqueue(session())
     with patch(

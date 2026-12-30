@@ -49,7 +49,7 @@ for (const [width, height] of [
     await page.getByLabel('本次补充要求').fill('保留当前草稿')
     await page.getByRole('button', { name: '条件模板', exact: true }).click()
     await page.getByLabel('搜索模板').fill('找不到')
-    await expect(page.getByText('没有匹配模板，试试其他关键词。')).toBeVisible()
+    await expect(page.getByText('没有匹配的模板')).toBeVisible()
     await page.getByRole('button', { name: '清空搜索' }).click()
     await expect(page.getByLabel('搜索模板')).toBeFocused()
     await page.getByRole('button', { name: `${name} 查看与选用` }).click()

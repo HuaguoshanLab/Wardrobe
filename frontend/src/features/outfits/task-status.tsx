@@ -3,23 +3,19 @@ import './task-status.css'
 import { Button } from '../../components/ui/button'
 import type { OutfitController } from './use-outfits'
 
-export function OutfitStatus({
-  controller: c,
-  compact = false,
-}: {
-  controller: OutfitController
-  compact?: boolean
-}) {
+export function OutfitStatus({ controller: c }: { controller: OutfitController }) {
   const statusNames: Record<string, string> = {
     queued: '排队中',
     running: '处理中',
     cancel_requested: '正在取消',
-    succeeded: '已完成',
     failed: '失败',
     interrupted: '已中断',
     cancelled: '已取消',
   }
   const waiting = c.submitting || c.active
+  const result = c.job?.result
+  const outcomeMessage =
+    result?.question || (result?.outcome === 'no_match' ? result.unmet_requirements.join('；') : '')
   const cancelling = c.cancel.isPending || c.job?.status === 'cancel_requested'
   const title = c.submitting
     ? '正在提交搭配请求'
@@ -37,8 +33,8 @@ export function OutfitStatus({
     : c.submitting
       ? '正在确认请求，请稍候。'
       : c.job?.status === 'queued'
-        ? '轮到后会自动开始，无需重复提交。'
-        : '完成后会自动更新，可以先浏览已有穿搭。'
+        ? '无需重复提交。'
+        : c.progress || '完成后自动更新。'
   return (
     <div className="outfit-status">
       {c.error && (
@@ -49,12 +45,14 @@ export function OutfitStatus({
       {c.pending && !c.submitting && (
         <div className="notice">
           <p>有一项操作尚未确认结果，刷新不会自动重发。</p>
-          <Button disabled={c.submitting} onClick={c.resend}>
-            重发同一搭配操作
-          </Button>
-          <Button variant="outline" disabled={c.submitting} onClick={c.discard}>
-            放弃待发操作并刷新
-          </Button>
+          <div className="action-grid">
+            <Button disabled={c.submitting} onClick={c.resend}>
+              重发同一搭配操作
+            </Button>
+            <Button variant="outline" disabled={c.submitting} onClick={c.discard}>
+              放弃待发操作并刷新
+            </Button>
+          </div>
         </div>
       )}
       {waiting && (
@@ -80,29 +78,24 @@ export function OutfitStatus({
         </div>
       )}
       {c.notice && <p role="status">{c.notice}</p>}
-      {c.job &&
-        !waiting &&
-        (!compact ||
-          c.job.status !== 'succeeded' ||
-          c.job.result?.outcome === 'no_match' ||
-          c.job.result?.question) && (
-          <div className="notice">
+      {c.job && !waiting && (c.job.status !== 'succeeded' || outcomeMessage) && (
+        <div className="notice">
+          {c.job.status === 'succeeded' ? (
+            <p role="status">{outcomeMessage}</p>
+          ) : (
             <p>任务状态：{statusNames[c.job.status]}</p>
-            {c.job.error && <p role="alert">{c.job.error.message}</p>}
-            {c.job.result?.outcome === 'no_match' && (
-              <p>{c.job.result.unmet_requirements.join('；')}</p>
-            )}
-            {c.job.result?.question && <p>{c.job.result.question}</p>}
-            {['failed', 'interrupted'].includes(c.job.status) && (
-              <>
-                <p>请先核对条件；重试可能再次调用模型并计费。</p>
-                <Button disabled={c.busy} onClick={c.retry}>
-                  显式重试搭配任务
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+          )}
+          {c.job.error && <p role="alert">{c.job.error.message}</p>}
+          {['failed', 'interrupted'].includes(c.job.status) && (
+            <>
+              <p>重新提交可能再次计费。</p>
+              <Button disabled={c.busy} onClick={c.retry}>
+                重试搭配
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

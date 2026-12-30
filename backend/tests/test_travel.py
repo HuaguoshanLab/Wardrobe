@@ -64,6 +64,10 @@ def test_full_plan_packing_snapshot_wear_and_versions(days, wardrobe):  # noqa: 
     revision = plan["revision"]
     assert len(revision["days"]) == days
     assert len(plan["packing"]) == 4
+    assert revision["guidance"]["summary"] == "比预计多带 1 件。"
+    attention = revision["guidance"]["attention"]
+    assert sum("天气未知" in line for line in attention) == 1
+    assert any("换洗" in line for line in attention) == (days > 1)
     assert any("超过期望" in w for w in revision["warnings"])
     assert all(d["weather"]["source"] == "unknown" for d in revision["days"])
     with session_factory()() as db:

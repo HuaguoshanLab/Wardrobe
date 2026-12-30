@@ -1,16 +1,68 @@
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
+from sql_capture import capture_sql
 from sqlalchemy import select
 from test_outfits import client, current, generate, headers, session, wardrobe  # noqa: F401
 
+from app.db.collections import Favorite, WearRecord
 from app.db.models import Job
 from app.db.outfits import OutfitRevision
 from app.db.session import session_factory
 from app.schemas.collections import today
+from app.services.collections.records import favorites, wears
+from app.services.outfits.sessions import read_session
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("wardrobe")]
+
+
+def test_collection_pages_read_all_snapshots_in_one_query():
+    saved, _ = generate(session())
+    ids = [uuid4() for _ in range(20)]
+    with session_factory().begin() as db:
+        base = db.get(OutfitRevision, UUID(saved["selected_revision_id"]))
+        for i, rid in enumerate(ids):
+            db.add(
+                OutfitRevision(
+                    id=rid,
+                    source="manual",
+                    position=0,
+                    items=base.items,
+                    reason=str(i),
+                    unmet_requirements=[],
+                    weather_snapshot={},
+                    request_snapshot={},
+                )
+            )
+        db.flush()
+        for i, rid in enumerate(ids):
+            db.add(Favorite(revision_id=rid, name=str(i)))
+            db.add(WearRecord(revision_id=rid, worn_on=today() - timedelta(days=i), notes=str(i)))
+
+    with capture_sql() as fav_sql:
+        page = favorites(20, None)
+    with capture_sql() as wear_sql:
+        month = wears(20, None, today() - timedelta(days=19), today())
+    assert {r.revision.id for r in page.items} == {r.revision.id for r in month.items} == set(ids)
+    assert all(r.name == r.revision.reason for r in page.items)
+    assert all(r.notes == r.revision.reason for r in month.items)
+    for listing in (favorites, lambda n, cursor: wears(n, cursor, None, None)):
+        first = listing(10, None)
+        second = listing(10, first.next_cursor)
+        assert first.next_cursor and second.next_cursor is None
+        assert [r.id for r in first.items + second.items] == [r.id for r in listing(20, None).items]
+    assert (len(fav_sql), len(wear_sql)) == (1, 1)
+
+
+def test_polling_existing_session_keeps_revision_order_without_profile_writes():
+    saved, _ = generate(session())
+    assert len(saved["revisions"]) == 3
+    with capture_sql() as statements:
+        view = read_session()
+    assert view.model_dump(mode="json") == saved
+    assert len(statements) <= 6
+    assert all(statement.startswith("SELECT") for statement in statements)
 
 
 def test_hide_keeps_favorite_wear_snapshot_and_clears_reused_sessions():

@@ -60,9 +60,6 @@
   gap: 12px;
 }
 .editor-save-bar {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
   position: sticky;
   bottom: 16px;
   background: var(--background, #fafaf7);
@@ -351,12 +348,9 @@
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .editor-save-bar .button {
-    flex: 1;
-  }
 }
 @media (max-width: 760px) {
   .editor-save-bar {
-    bottom: calc(78px + env(safe-area-inset-bottom));
+    bottom: var(--nav-height);
   }
 }

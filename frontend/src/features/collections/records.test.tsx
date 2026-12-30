@@ -151,10 +151,10 @@ it('history removal explains separate references and sends the displayed version
   mount()
   await user.click(await screen.findByRole('button', { name: '更多搭配操作' }))
   await user.click(screen.getByRole('button', { name: '从历史移除' }))
-  await screen.findByText(/收藏、穿着记录和原始快照仍保留/)
+  await screen.findByText(/保留收藏、穿着记录和原搭配/)
   expect(writes).toHaveLength(0)
   await user.click(screen.getByRole('button', { name: '确认从历史移除' }))
-  await screen.findByRole('heading', { name: '第一套搭配，从今天开始' })
+  await screen.findByRole('heading', { name: '还没有搭配' })
   expect(writes).toHaveLength(1)
   expect(writes[0]).toMatchObject({
     path: `/api/v1/outfit-revisions/${id}`,

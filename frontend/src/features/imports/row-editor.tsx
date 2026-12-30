@@ -9,7 +9,7 @@ import { rowSchema, getBatch, type ImportRow, type ImportDraft } from './api'
 import { importDetailsSchema } from './details-schema'
 import { ImportDetailsEditor } from './details-editor'
 import { ImportFieldErrors } from './field-errors'
-import { LeaveGuard } from './leave-guard'
+import { LeaveGuard } from '../../components/ui/leave-guard'
 
 export function RowEditor({
   batchId,
@@ -61,7 +61,6 @@ export function RowEditor({
     <>
       <Sheet
         title={`第 ${row.row_number} 行 · 修改属性`}
-        trigger={<span hidden />}
         open
         onOpenChange={(open) => {
           if (!open) close()
@@ -75,7 +74,7 @@ export function RowEditor({
           )}
           <p>
             {snapshot.draft.name || row.filename}
-            <small>先保存修改，再确认入库。人工填写优先保留。</small>
+            <small>手动修改会保留，保存后再入库。</small>
           </p>
         </div>
         {mutation.error && (
@@ -186,7 +185,7 @@ export function RowEditor({
           >
             {subtypeReset && (
               <p role="status" className="notice">
-                品类已修改，原子类已清空，请按新品类重新填写；不确定可留空。
+                品类已改，原子类已清空，可重新填写。
               </p>
             )}
             <ImportDetailsEditor
@@ -248,12 +247,7 @@ export function RowEditor({
           </GarmentEditor>
         </div>
       </Sheet>
-      <Sheet
-        title="放弃未保存的修改？"
-        trigger={<span hidden />}
-        open={discard}
-        onOpenChange={setDiscard}
-      >
+      <Sheet title="放弃未保存的修改？" open={discard} onOpenChange={setDiscard}>
         <p>这件单品的修改尚未保存。</p>
         <div className="actions">
           <Button onClick={() => setDiscard(false)}>继续编辑</Button>

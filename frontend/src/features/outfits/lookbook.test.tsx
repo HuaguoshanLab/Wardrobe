@@ -2,11 +2,12 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { RouterProvider, createMemoryRouter } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { useOutfits } from './use-outfits'
 import { OutfitLookbook } from './lookbook'
+import { OutfitNotes, OutfitSummary } from './notes'
 import type { OutfitSession, Revision } from './api'
 
 const sid = '00000000-0000-4000-8000-000000000001'
@@ -61,6 +62,9 @@ const session = (): OutfitSession => ({
   removed_lock_ids: [],
 })
 const server = setupServer(
+  http.get('/api/v1/favorites', () =>
+    HttpResponse.json(envelope({ items: [], next_cursor: null })),
+  ),
   http.get('/api/v1/garments', () => HttpResponse.json(envelope({ items: [], next_cursor: null }))),
   http.get('/api/v1/taxonomies', () => HttpResponse.json(envelope({ version: 1, fields: {} }))),
   http.get('/api/v1/outfit-sessions/current', () => HttpResponse.json(envelope(session()))),
@@ -89,12 +93,38 @@ function mount() {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter>
-        <Harness />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <Harness /> }])} />
     </QueryClientProvider>,
   )
 }
+it('old snapshots use recorded warmth only when there is no server guidance', () => {
+  const revision = { ...revisions[0], unmet_requirements: ['历史说明已换用其他措辞'] }
+  const view = render(<OutfitSummary revision={revision} />)
+  expect(screen.getByText(/出门前留意气温/)).toBeVisible()
+  const known = { ...revision.items[0], attributes: { warmth: 'warm' } }
+  for (const data of [
+    { ...revisions[0], items: [known] },
+    { ...revision, source: 'manual' as const },
+    { ...revision, request_snapshot: { reference_clues: [] } },
+    { ...revision, guidance: { summary: '', attention: [] } },
+  ]) {
+    view.rerender(<OutfitSummary revision={data} />)
+    expect(view.container).toBeEmptyDOMElement()
+  }
+})
+
+it('keeps the exact saved explanation and hides empty or stale disclosures', async () => {
+  const reason =
+    '确认时的依据\n第2件（鞋）：未知。\n审美建议（主观尝试，不是单品属性或匹配结论）：颜色呼应'
+  const view = render(<OutfitNotes revision={{ ...revisions[0], reason }} />)
+  await userEvent.click(screen.getByText('查看搭配依据'))
+  expect(view.container.querySelector('p')?.textContent).toBe(reason)
+  view.rerender(<OutfitNotes revision={revisions[1]} />)
+  expect(view.container.querySelector('details')?.open).toBe(false)
+  view.rerender(<OutfitNotes revision={{ ...revisions[1], reason: ' ', unmet_requirements: [] }} />)
+  expect(view.container).toBeEmptyDOMElement()
+})
+
 it('previewing is read-only; choosing persists and a reload restores the selected outfit', async () => {
   const user = userEvent.setup()
   const view = mount()

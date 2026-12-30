@@ -1,141 +1,432 @@
 .reference-page {
-  max-width: 850px;
+  max-width: 780px;
   margin-inline: auto;
-  display: grid;
-  gap: 20px;
-  padding-bottom: 28px;
+  padding-bottom: 20px;
   overflow-wrap: anywhere;
 }
-.reference-page .page-heading {
-  margin-bottom: 0;
-}
-.reference-page .panel {
-  padding: 20px;
+.reference-page,
+.reference-page .panel,
+.reference-results,
+.reference-editor,
+.reference-clue {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
+}
+.reference-page .subpage-header,
+.reference-page :is(h2, h3, p, .step-progress, .notice) {
+  margin: 0;
+}
+.reference-page h2 {
+  font-size: 19px;
+}
+.reference-page .panel {
+  padding: clamp(14px, 3vw, 22px);
+}
+.reference-page .notice {
+  padding: 12px 14px;
+  font-size: 14px;
 }
 .reference-page p {
   line-height: 1.6;
 }
+.reference-page .muted,
+.reference-page small,
+.ref-tags {
+  font-size: 14px;
+  color: var(--muted);
+}
+.reference-page .actions {
+  margin: 10px 0 0;
+}
+.reference-page .step-progress {
+  padding-block: 4px;
+}
+.reference-page :is(button, select, summary) {
+  scroll-margin-block: 5rem 11rem;
+}
+.reference-page summary {
+  cursor: pointer;
+}
 .reference-photo {
   width: 100%;
-  max-height: 440px;
+  max-height: 60dvh;
   object-fit: contain;
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--surface);
 }
-.reference-page label {
-  display: grid;
-  gap: 8px;
+.reference-upload .reference-photo {
+  max-height: min(38dvh, 340px);
+}
+.reference-file-actions,
+.ref-heading,
+.ref-pair,
+.ref-text,
+.ref-source[data-compact='true'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
-.reference-page input,
-.reference-page select {
-  width: 100%;
+.reference-file-actions .import-file-picker {
+  flex: 1;
   min-width: 0;
+}
+.reference-file-actions .import-file-picker[data-selected='true'] {
+  min-height: 46px;
+}
+.reference-file-actions .button {
+  padding: 0;
+  width: 46px;
+}
+.reference-upload-buttons .button,
+.ref-actions .button {
+  font-size: 15px;
 }
 .reference-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
+  gap: 12px;
 }
-.reference-list img {
-  width: 100%;
-  height: 190px;
-  object-fit: contain;
-}
-.reference-clue {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.reference-clue legend {
-  padding-inline: 8px;
-}
-.reference-results {
-  display: grid;
-  gap: 16px;
-}
-.reference-pieces {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.reference-list .panel {
+  padding: 9px;
   gap: 10px;
-}
-.reference-pieces img {
-  width: 100%;
-  height: 160px;
-  object-fit: contain;
-}
-.reference-pieces > div {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-}
-.reference-evidence {
-  white-space: pre-line;
-}
-.reference-page .actions {
-  flex-wrap: wrap;
-}
-@media (max-width: 480px) {
-  .reference-page .panel {
-    padding: 16px;
-  }
-  .reference-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .reference-pieces {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .reference-clue {
-    padding: 12px;
-  }
-}
-.reference-page p,
-.reference-page h2,
-.reference-page h3,
-.reference-page .notice {
-  margin: 0;
-}
-.reference-page .notice {
-  padding: 12px 16px;
   font-size: 14px;
 }
-.reference-clue .wardrobe-choice-group {
+.reference-list .panel:hover,
+.ref-line:focus-within {
+  border-color: var(--primary);
+}
+.reference-list img,
+.reference-list .garment-image-fallback {
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--background);
+}
+.reference-list strong {
+  padding: 0 4px 5px;
+}
+.ref-source {
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ref-source[data-compact='true'] {
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 10px;
+}
+.ref-source[data-compact='true'] > div {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.ref-enlarge {
+  display: block;
+  width: 100%;
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ref-enlarge:focus-visible {
+  outline-offset: -3px;
+}
+.ref-enlarge img {
+  width: 100%;
+  object-fit: contain;
+  max-height: min(45dvh, 380px);
+}
+.ref-enlarge svg:last-child {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  color: #fff;
+  background: #1a342cd6;
+  border-radius: 6px;
+  box-sizing: content-box;
+  padding: 5px;
+}
+.ref-source[data-compact='true'] .ref-enlarge {
+  flex: 0 0 104px;
+  background: var(--background);
+}
+.ref-source[data-compact='true'] .ref-enlarge img {
+  height: 116px;
+}
+.ref-heading {
+  justify-content: space-between;
+}
+.ref-heading small {
+  flex-shrink: 0;
+}
+.ref-text {
+  min-height: 44px;
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  color: var(--primary);
+  justify-content: center;
+  gap: 6px;
+}
+.ref-text.danger {
+  color: #a3312c;
+}
+.ref-rows {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.ref-rows:empty,
+.ref-actions:empty {
+  display: none;
+}
+.ref-line {
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  min-width: 0;
+}
+.ref-clue-summary {
+  background: transparent;
+  border: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 64px;
+  text-align: left;
+  padding: 12px 14px;
+  color: inherit;
+  border-radius: 15px;
+}
+.ref-clue-title,
+.ref-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ref-swatches {
+  gap: 4px;
+}
+.ref-swatches i,
+.reference-swatch {
+  display: inline-block;
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  border: 1px solid #15291f2e;
+}
+.ref-clue-summary svg {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.ref-clue-summary[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.reference-clue {
+  padding: 14px;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.ref-pair label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.ref-pair select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.reference-clue .wardrobe-choice-group,
+.ref-categories {
   border: 0;
   padding: 0;
   margin: 0;
   min-width: 0;
 }
-.reference-clue .wardrobe-choice-group legend {
+.reference-clue legend,
+.ref-categories legend {
   padding: 0;
   margin-bottom: 8px;
+  font-size: 14px;
 }
-.reference-clue .wardrobe-chips {
+.reference-clue .wardrobe-chips,
+.ref-categories {
   display: flex;
+  gap: 7px;
   flex-wrap: wrap;
-  gap: 8px;
 }
-.reference-clue .wardrobe-chips button {
+.reference-clue .wardrobe-chips button,
+.ref-categories button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 12px;
-  padding: 8px 12px;
   min-height: 44px;
   min-width: 48px;
-  cursor: pointer;
   color: inherit;
+  font-size: 14px;
 }
-.reference-clue .wardrobe-chips button[aria-pressed='true'] {
+.reference-clue .wardrobe-chips [aria-pressed='true'] {
   background: var(--primary);
   color: var(--surface);
   border-color: var(--primary);
 }
 .reference-clue .wardrobe-chips button:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
-  opacity: 0.6;
+}
+.ref-actions {
+  position: sticky;
+  bottom: 12px;
+  z-index: 4;
+  background: var(--background);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.ref-tools {
+  border-top: 1px solid var(--border);
+}
+.ref-tools summary {
+  padding-block: 12px;
+  min-height: 46px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.ref-tabs {
+  display: flex;
+  gap: 5px;
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 14px;
+}
+.ref-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 11px;
+}
+.ref-tabs [aria-pressed='true'] {
+  color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #142e2215;
+}
+.reference-pieces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(30%, 145px), 1fr));
+  gap: 10px;
+}
+.reference-pieces img,
+.reference-pieces .garment-image-fallback {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 224px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--background);
+}
+.reference-pieces > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 14px;
+}
+.reference-pieces span {
+  text-wrap: balance;
+}
+.reference-results .outfit-save-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.reference-results .lookbook-utility,
+.ref-detail-link {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--surface);
+}
+.reference-results .lookbook-utility + .lookbook-utility {
+  color: white;
+  background: var(--primary);
+}
+.reference-results .outfit-save-actions > :not(button) {
+  grid-column: 1 / -1;
+}
+.ref-result-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.reference-pieces[data-count='4'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 359px) {
+  .reference-pieces[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ref-detail-link {
+  flex: none;
+  min-width: 54px;
+  gap: 2px;
+  font-size: 14px;
+  border: 0;
+  background: transparent;
+  margin-block: -6px;
+}
+@media (max-width: 760px) {
+  .ref-actions {
+    bottom: var(--nav-height);
+  }
+}
+@media (max-width: 360px) {
+  .reference-page .step-progress {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .ref-source[data-compact='true'] .ref-enlarge {
+    flex-basis: 84px;
+  }
+  .ref-source[data-compact='true'] .ref-enlarge img {
+    height: 96px;
+  }
+  .reference-upload-buttons .button,
+  .ref-actions .button {
+    font-size: 14px;
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 480px) {
+  .ref-actions {
+    position: static;
+  }
 }

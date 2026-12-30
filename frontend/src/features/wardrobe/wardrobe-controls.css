@@ -123,8 +123,3 @@
   font-size: 14px;
   margin-block: -6px;
 }
-.wardrobe-filter-actions {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 10px;
-}

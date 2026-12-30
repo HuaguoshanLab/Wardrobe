@@ -84,7 +84,7 @@ export function AttributeForm({
                   </option>
                 ))}
               </select>
-              {multi.has(key) && <small>可多选；留空表示未知</small>}
+              {multi.has(key) && <small>可多选</small>}
             </label>
           )
         })}

@@ -51,20 +51,23 @@ def check_idle(db: Session, row: OutfitSession, version: int) -> None:
 
 def check_tags(db: Session, requirements: Requirements) -> None:
     ids = set(requirements.custom_tag_ids)
-    if ids != set(db.scalars(select(Tag.id).where(Tag.id.in_(ids)))):
+    if ids and ids != set(db.scalars(select(Tag.id).where(Tag.id.in_(ids)))):
         raise AppError("TAG_NOT_FOUND", "条件中的标签已删除，请修改条件", 422)
 
 
 def invalid_ids(db: Session, ids: list[str]) -> list[UUID]:
+    if not ids:
+        return []
+    requested = [UUID(i) for i in ids]
     valid = set(
         db.scalars(
             select(Garment.id).where(
-                Garment.id.in_([UUID(i) for i in ids]),
+                Garment.id.in_(requested),
                 *eligible_filter(),
             )
         )
     )
-    return [UUID(i) for i in ids if UUID(i) not in valid]
+    return [gid for gid in requested if gid not in valid]
 
 
 def garment_ids(revision: OutfitRevision) -> list[str]:
@@ -72,9 +75,18 @@ def garment_ids(revision: OutfitRevision) -> list[str]:
 
 
 def session_view(db: Session, row: OutfitSession) -> SessionView:
-    revisions = [get_revision(db, UUID(i)) for i in row.latest_revision_ids]
-    if row.selected_revision_id and str(row.selected_revision_id) not in row.latest_revision_ids:
-        revisions.append(get_revision(db, row.selected_revision_id))
+    latest = [UUID(i) for i in row.latest_revision_ids]
+    ids = latest.copy()
+    if row.selected_revision_id and row.selected_revision_id not in ids:
+        ids.append(row.selected_revision_id)
+    revisions = []
+    if ids:
+        # A reused revision can originate in a different session. Keep the stored display order.
+        saved = db.scalars(select(OutfitRevision).where(OutfitRevision.id.in_(ids)))
+        by_id = {revision.id: revision for revision in saved}
+        if set(ids) != by_id.keys():
+            raise AppError("NOT_FOUND", "搭配版本不存在", 404)
+        revisions = [by_id[rid] for rid in ids]
     messages = list(
         db.scalars(
             select(OutfitMessage)
@@ -90,7 +102,7 @@ def session_view(db: Session, row: OutfitSession) -> SessionView:
         selected_revision_id=row.selected_revision_id,
         locked_garment_ids=[UUID(i) for i in row.locked_garment_ids],
         current_job_id=row.current_job_id,
-        latest_revision_ids=[UUID(i) for i in row.latest_revision_ids],
+        latest_revision_ids=latest,
         revisions=[RevisionView.model_validate(r) for r in revisions],
         messages=[MessageView.model_validate(m) for m in reversed(messages)],
         invalid_garment_ids=list(

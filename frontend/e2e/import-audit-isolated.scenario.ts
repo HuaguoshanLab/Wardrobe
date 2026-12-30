@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
@@ -28,6 +29,28 @@ async function upload(page: Page, kind: 'photos' | 'excel', path: string) {
 }
 const fixture = (name: string) =>
   fileURLToPath(new URL(`data/acceptance/import-audit/fixtures/${name}.xlsx`, root))
+
+async function expectBlockedRow(page: Page, batchId: string) {
+  await expect(page.getByText('需修正', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '核对入库', exact: true })).toHaveCount(0)
+  const url = `/api/v1/imports/${batchId}`
+  const row = (await (await page.request.get(url)).json()).data.rows[0]
+  expect(row.row_status).toBe('invalid')
+  const result = await page.request.post(`${url}/confirm`, {
+    headers: { 'Idempotency-Key': randomUUID() },
+    data: { rows: [{ row_id: row.id, expected_version: row.version }] },
+  })
+  expect(result.ok()).toBeTruthy()
+  expect((await result.json()).data.rows[0]).toMatchObject({
+    row_id: row.id,
+    status: 'invalid',
+    garment_id: null,
+    errors: row.validation_errors,
+  })
+  const after = (await (await page.request.get(url)).json()).data.rows[0]
+  expect(after.confirmed_garment_id).toBeNull()
+  expect(after.version).toBe(row.version)
+}
 
 test('照片上传、改品类清子类、入库响应丢失后同键恢复', async ({ page }, info) => {
   if (info.project.name === 'mobile-chromium')
@@ -90,7 +113,8 @@ test('Excel 金额规范化、非法字段直接重置后确认入库', async ({
   const valid = (await (await page.request.get(`/api/v1/imports/${validId}`)).json()).data.rows[0]
   expect(valid.analysis_status).toBe('not_requested')
   const invalidId = await upload(page, 'excel', fixture('invalid'))
-  await expect(page.getByRole('button', { name: '核对入库', exact: true })).toBeDisabled()
+  await expect(page.getByText(/购入金额（元）字段不合法/)).toBeVisible()
+  await expectBlockedRow(page, invalidId)
   await page.getByRole('button', { name: '修改属性', exact: true }).click()
   await expect(page.getByRole('button', { name: '重置购入金额（元）' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -113,9 +137,14 @@ test('Excel 金额规范化、非法字段直接重置后确认入库', async ({
 })
 
 test('Excel 结构错误提示修正源文件且不能入库', async ({ page }) => {
-  await upload(page, 'excel', fixture('formula'))
-  await expect(page.getByText('需要修正源文件后重新上传')).toBeVisible()
-  await expect(page.getByRole('button', { name: '核对入库', exact: true })).toBeDisabled()
-  await page.getByText('更多操作', { exact: true }).click()
-  await expect(page.getByRole('link', { name: '修正文件后重新上传' })).toBeVisible()
+  const id = await upload(page, 'excel', fixture('formula'))
+  await expect(page.getByText('请将 R2 的购入金额（元）公式粘贴为值')).toBeVisible()
+  await expectBlockedRow(page, id)
+  await expect(page.getByRole('button', { name: '修改属性' })).toHaveCount(0)
+  const uploadAgain = page.getByRole('link', { name: '修正文件后重新上传' })
+  await expect(uploadAgain).toBeVisible()
+  await uploadAgain.click()
+  await expect(page).toHaveURL('/imports')
+  await expect(page.getByLabel('上传 Excel')).toHaveCount(1)
+  await expect(page.getByText('选择 Excel 文件', { exact: true })).toBeVisible()
 })

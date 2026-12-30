@@ -58,6 +58,7 @@ it('shows proposed subtype and uncertainty before opening processing details', (
         <tbody>
           <ReviewRow
             row={row}
+            source="photos"
             fields={{ category: { top: '上装' } }}
             selected={false}
             busy={false}

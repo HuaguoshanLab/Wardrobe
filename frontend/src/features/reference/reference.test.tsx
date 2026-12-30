@@ -63,12 +63,45 @@ function mount(element: React.ReactNode) {
     </QueryClientProvider>,
   )
 }
+it.each([
+  [3, '还缺一件可穿的下装或连衣裙。'],
+  [2, null],
+])('only displays the inventory issue for the same confirmed version %s', async (version, tip) => {
+  server.use(
+    http.get(`/api/v1/references/${id}`, () =>
+      HttpResponse.json(envelope({ ...value, current_job_id: id })),
+    ),
+    http.get(`/api/v1/jobs/${id}`, () =>
+      HttpResponse.json(
+        envelope({
+          id,
+          status: 'succeeded',
+          kind: 'reference_generate',
+          error: null,
+          result: { no_match: true, no_match_reason: 'missing_bottom', reference_version: version },
+        }),
+      ),
+    ),
+  )
+  mount(<ReferencePage />)
+  await screen.findByRole('button', { name: '生成近似搭配' })
+  if (tip) {
+    expect(screen.getByText(tip)).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('link', { name: '查看衣橱' })).toHaveAttribute('href', '/wardrobe')
+  } else {
+    expect(screen.queryByText(/还缺一件/)).toBeNull()
+  }
+  expect(writes).toBe(0)
+})
+
 it('restores confirmed clues without model calls, local edits block stale generation', async () => {
   const user = userEvent.setup()
   mount(<ReferencePage />)
   await screen.findByRole('button', { name: '生成近似搭配' })
+  await user.click(screen.getByRole('button', { name: '修改单品' }))
+  await user.click(await screen.findByRole('button', { name: /上装/ }))
   await user.click(await screen.findByRole('button', { name: '黑色' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: '生成近似搭配' })).toBeDisabled())
+  await waitFor(() => expect(screen.queryByRole('button', { name: '生成近似搭配' })).toBeNull())
   expect(writes).toBe(0)
   expect(
     JSON.parse(localStorage.getItem(`wardrobe.reference.draft:${id}`)!).clues[0].color_codes,
@@ -82,10 +115,10 @@ it('restores local draft with original version and requires explicit conflict re
     JSON.stringify({ version: 2, clues: [{ ...value.clues[0], color_codes: ['black'] }] }),
   )
   mount(<ReferenceEditor value={value} busy={false} onSave={save} onDirty={() => {}} />)
-  await screen.findByRole('button', { name: '黑色' })
-  expect(screen.getByRole('button', { name: '确认这些线索' })).toBeDisabled()
+  await screen.findByRole('button', { name: /上装.*黑色/ })
+  expect(screen.getByRole('button', { name: '确认这些单品' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: '保留线索并采用最新版本' }))
-  await user.click(screen.getByRole('button', { name: '确认这些线索' }))
+  await user.click(screen.getByRole('button', { name: '确认这些单品' }))
   expect(save).toHaveBeenCalledWith([{ ...value.clues[0], color_codes: ['black'] }], 3)
   expect(writes).toBe(0)
 })
@@ -93,8 +126,11 @@ it('removing all clues is explicit and saves an empty list rather than restoring
   const user = userEvent.setup(),
     save = vi.fn()
   mount(<ReferenceEditor value={value} busy={false} onSave={save} onDirty={() => {}} />)
-  await screen.findByRole('button', { name: '白色' })
+  await user.click(await screen.findByRole('button', { name: /上装.*白色/ }))
   await user.click(screen.getByRole('button', { name: '移除参考单品 1' }))
-  await user.click(screen.getByRole('button', { name: '确认这些线索' }))
+  await user.click(screen.getByRole('button', { name: '撤销移除' }))
+  await user.click(screen.getByRole('button', { name: /上装.*白色/ }))
+  await user.click(screen.getByRole('button', { name: '移除参考单品 1' }))
+  await user.click(screen.getByRole('button', { name: '确认清空单品' }))
   expect(save).toHaveBeenCalledWith([], 3)
 })

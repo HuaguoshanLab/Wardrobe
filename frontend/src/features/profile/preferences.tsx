@@ -1,3 +1,4 @@
+import { Save } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -57,6 +58,18 @@ function PreferenceEditor({
   const form = useForm<Preferences>({ defaultValues: defaults })
   const taxonomy = useQuery({ queryKey: ['taxonomy'], queryFn: getTaxonomy })
   const values = form.watch()
+  function changeColors(field: 'preferred_colors' | 'avoided_colors', next: string[]) {
+    const opposite = field === 'preferred_colors' ? 'avoided_colors' : 'preferred_colors'
+    const added = next.find((code) => !values[field].includes(code))
+    if (added && values[opposite].includes(added)) {
+      form.setValue(
+        opposite,
+        values[opposite].filter((code) => code !== added),
+        { shouldDirty: true },
+      )
+    }
+    form.setValue(field, next, { shouldDirty: true })
+  }
   const save = useMutation({
     mutationFn: (preferences: Preferences) =>
       pending
@@ -72,7 +85,7 @@ function PreferenceEditor({
   })
   return (
     <section className="panel profile-panel preference-editor">
-      <p className="settings-intro">让之后的搭配更贴近你。所有项目均可留空，当次搭配要求优先。</p>
+      <p className="settings-intro">全部选填，优先按当次要求搭配。</p>
       <form className="attribute-form" onSubmit={form.handleSubmit((data) => save.mutate(data))}>
         <fieldset disabled={save.isPending || !!pending} className="plain-fieldset">
           <h2 className="settings-section-title">风格与版型</h2>
@@ -89,7 +102,7 @@ function PreferenceEditor({
                 {...form.register('fit', { setValueAs: (v: string) => v || null })}
                 defaultValue={defaults.fit ?? ''}
               >
-                <option value="">未知 / 不指定</option>
+                <option value="">不限</option>
                 <option value="fitted">修身</option>
                 <option value="regular">合身</option>
                 <option value="loose">宽松</option>
@@ -101,7 +114,7 @@ function PreferenceEditor({
                 {...form.register('thermal', { setValueAs: (v: string) => v || null })}
                 defaultValue={defaults.thermal ?? ''}
               >
-                <option value="">未知 / 不指定</option>
+                <option value="">不限</option>
                 <option value="cold_sensitive">怕冷</option>
                 <option value="heat_sensitive">怕热</option>
                 <option value="neutral">无明显倾向</option>
@@ -114,16 +127,16 @@ function PreferenceEditor({
             label="喜欢的颜色"
             options={taxonomy.data?.fields.color_codes ?? {}}
             value={values.preferred_colors}
-            onChange={(v) => form.setValue('preferred_colors', v, { shouldDirty: true })}
+            onChange={(v) => changeColors('preferred_colors', v)}
           />
           <Choices
             swatches
             label="避开的颜色"
             options={taxonomy.data?.fields.color_codes ?? {}}
             value={values.avoided_colors}
-            onChange={(v) => form.setValue('avoided_colors', v, { shouldDirty: true })}
+            onChange={(v) => changeColors('avoided_colors', v)}
           />
-          <h2 className="settings-section-title">补充说明</h2>
+
           <label>
             偏好补充
             <textarea
@@ -131,7 +144,7 @@ function PreferenceEditor({
               {...form.register('notes', { setValueAs: (v: string | null) => v?.trim() || null })}
             />
           </label>
-          <div className="settings-save-bar">
+          <div className="settings-save-bar" data-dirty={form.formState.isDirty || undefined}>
             <span role="status">
               {form.formState.isDirty ? '有未保存修改' : save.isSuccess ? '偏好已保存' : '尚无修改'}
             </span>
@@ -139,16 +152,15 @@ function PreferenceEditor({
               type="submit"
               disabled={!form.formState.isDirty || taxonomy.isPending || taxonomy.isError}
             >
+              <Save size={17} aria-hidden="true" />
               {save.isPending ? '正在保存…' : '保存偏好'}
             </Button>
           </div>
         </fieldset>
       </form>
-      {pending && (
+      {pending && !save.isPending && (
         <div className="notice">
-          <p>
-            上次保存结果尚未确认。重试会发送同一份内容，不会重复保存。也可以放弃修改，读取最新设置。
-          </p>
+          <p>保存结果待确认。可重试，或放弃修改并查看最新设置。</p>
           <Button
             disabled={save.isPending}
             onClick={() => save.mutate(pending.payload.preferences)}
@@ -157,7 +169,14 @@ function PreferenceEditor({
           </Button>
         </div>
       )}
-      {taxonomy.isError && <p role="alert">{taxonomy.error.message}</p>}
+      {taxonomy.isError && (
+        <p role="alert">
+          {taxonomy.error.message}
+          <Button variant="outline" onClick={() => void taxonomy.refetch()}>
+            重试读取选项
+          </Button>
+        </p>
+      )}
       {save.isError && (
         <p className="error" role="alert">
           {save.error.message}。草稿已保留，可重试保存，或重新载入后编辑。

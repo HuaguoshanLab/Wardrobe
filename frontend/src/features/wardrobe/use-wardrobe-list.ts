@@ -18,7 +18,7 @@ function useNameSearch(query: string, apply: (value: string) => void) {
     change(next: string) {
       setValue(next)
       clearTimeout(timer.current)
-      timer.current = setTimeout(() => latest.current(next), 300)
+      timer.current = setTimeout(() => latest.current(next.trim()), next ? 300 : 0)
     },
     clear() {
       clearTimeout(timer.current)

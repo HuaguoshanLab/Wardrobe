@@ -12,6 +12,7 @@ from app.jobs.queue import check_lease
 from app.media.storage import path_for
 from app.providers import reference as provider
 from app.services.jobs import append_event, get_job
+from app.services.model_calls import saved_response
 
 
 def call(
@@ -29,13 +30,9 @@ def call(
     with session_factory().begin() as db:
         job = get_job(db, job_id, lock=True)
         check_lease(job, token)
-        old = db.get(ModelCall, (job_id, step, attempt))
-        if old:
-            if old.response is not None:
-                return old.response
-            if old.state == "invalid":
-                raise AppError("INVALID_MODEL_OUTPUT", "模型返回无效JSON")
-            raise AppError("CALL_RESULT_UNKNOWN", "已发送调用结果未知，不自动重发")
+        old = saved_response(db, job_id, step, attempt)
+        if old is not None:
+            return old
         settings = get_settings()
         mode = settings.recognition_mode if action == "analyze" else settings.provider_mode
         if (

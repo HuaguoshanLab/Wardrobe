@@ -53,11 +53,18 @@ class ReferenceView(Schema):
     created_at: datetime
 
 
+NoMatchReason = Literal[
+    "empty_wardrobe", "missing_top", "missing_bottom", "missing_base", "no_shared_category"
+]
+
+
 class ReferenceResult(Schema):
     reference_id: UUID
     action: Literal["analyze", "generate"]
     revision_ids: list[UUID] = Field(default_factory=list, max_length=3)
     no_match: bool = False
+    no_match_reason: NoMatchReason | None = None
+    reference_version: int | None = Field(default=None, ge=1)
 
 
 class ReferenceProposal(Schema):
@@ -65,4 +72,4 @@ class ReferenceProposal(Schema):
 
 
 class ReferenceOutfits(Schema):
-    outfits: list[ReferenceProposal] = Field(default_factory=list, max_length=3)
+    outfits: list[ReferenceProposal] = Field(max_length=3)

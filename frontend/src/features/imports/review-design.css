@@ -57,13 +57,12 @@
   padding-left: 10px;
   font-size: 13px;
 }
-.import-uncertainty strong {
-  font-size: 12px;
-  color: var(--muted);
+.import-uncertainty p {
+  margin: 4px 0;
 }
-.import-uncertainty ul {
-  padding-left: 16px;
-  margin: 4px 0 0;
+.import-source-fix p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
 }
 .import-source-fix .text-link {
   display: inline-flex;
@@ -71,6 +70,10 @@
   min-height: 44px;
 }
 .import-selection-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin: 0 auto 0 0;
   font-size: 13px;
   color: var(--muted);
@@ -115,14 +118,20 @@
     grid-column: 1 / -1;
   }
   .import-review .row-actions {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
     padding-top: 12px;
     border-top: 1px solid var(--border);
   }
   .import-review .row-actions > .button {
-    flex: 1;
+    padding-inline: 6px;
+  }
+  .import-review .row-actions > .button:only-of-type,
+  .import-review .row-actions > .import-more,
+  .import-review .row-actions > .text-link {
+    grid-column: 1 / -1;
+    justify-content: center;
   }
   .import-review .import-state {
     padding: 4px 8px;
@@ -134,17 +143,20 @@
   .import-review .import-more summary {
     justify-content: center;
   }
-  .import-selection-status {
-    width: 100%;
-  }
   .import-confirm-bar {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    bottom: calc(var(--nav-height) + 6px);
   }
-  .import-confirm-bar > .button {
-    flex: 1;
+  .import-selection-status,
+  .import-confirm-bar .button:only-of-type {
+    grid-column: 1 / -1;
   }
-}
-@media (max-width: 760px) {
+  .import-confirm-bar .button {
+    padding-inline: 5px;
+    text-wrap: balance;
+  }
   .import-review .review-table td:nth-child(4) {
     display: flex;
     align-items: center;
@@ -164,4 +176,10 @@
   .import-review .review-table td:empty {
     display: none;
   }
+}
+
+.import-selection-status .text-link {
+  padding-inline: 8px;
+  border: 0;
+  background: transparent;
 }

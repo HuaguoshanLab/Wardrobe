@@ -2,10 +2,12 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, ValidationError, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.taxonomy import TAXONOMY
 from app.schemas.common import Schema
+from app.schemas.guidance import Guidance, outfit_guidance
 from app.schemas.profile import Requirements
 from app.schemas.rotation import RotationSnapshot
 
@@ -50,28 +52,45 @@ class AdjustInput(GenerateInput):
         return self
 
 
+# Keep accepting the old provider's prose for receipt replay and link checks.
+# SkipJsonSchema keeps it out of new prompts without changing public revision views.
 class Suggestion(Schema):
     category: str = Field(
         min_length=1,
         max_length=40,
         json_schema_extra={"enum": list(TAXONOMY["category"])},
     )
-    description: str = Field(min_length=1, max_length=300)
+    description: SkipJsonSchema[str | None] = Field(default=None, min_length=1, max_length=300)
 
 
 class Proposal(Schema):
     garment_ids: list[UUID] = Field(min_length=1, max_length=20)
-    reason: str = Field(default="", max_length=2000)
+    reason: SkipJsonSchema[str] = Field(default="", max_length=2000)
     aesthetic_codes: list[Literal["color_echo", "color_contrast", "simple_palette"]] = Field(
         default_factory=list, max_length=3
     )
-    unmet_requirements: list[str] = Field(default_factory=list, max_length=20)
+    unmet_requirements: SkipJsonSchema[list[str]] = Field(default_factory=list, max_length=20)
     suggestions: list[Suggestion] = Field(default_factory=list, max_length=10)
 
 
 class ModelOutfits(Schema):
-    outfits: list[Proposal] = Field(default_factory=list, max_length=3)
-    message: str = Field(default="", max_length=2000)
+    outfits: list[Proposal] = Field(max_length=3)
+    message: SkipJsonSchema[str] = Field(default="", max_length=2000)
+
+    @classmethod
+    def from_response(cls, raw: dict[str, JsonValue]) -> "ModelOutfits":
+        """Read independent choices without relaxing the envelope or accepting a bad batch."""
+        rows = raw.get("outfits")
+        if isinstance(rows, list) and 1 < len(rows) <= 3:
+            parsed: list[Proposal] = []
+            for row in rows:
+                try:
+                    parsed.append(Proposal.model_validate(row))
+                except ValidationError:
+                    continue
+            if parsed:
+                return cls.model_validate({**raw, "outfits": parsed})
+        return cls.model_validate(raw)
 
 
 class Intent(Schema):
@@ -112,6 +131,12 @@ class RevisionView(Schema):
     request_snapshot: dict[str, JsonValue]
     provider_mode: str | None
     created_at: datetime
+    guidance: Guidance | None = None
+
+    @model_validator(mode="after")
+    def describe(self) -> "RevisionView":
+        self.guidance = outfit_guidance(self)
+        return self
 
 
 class MessageView(Schema):

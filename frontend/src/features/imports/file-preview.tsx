@@ -60,7 +60,10 @@ export function selectFiles(current: File[], incoming: File[], kind: 'photos' | 
   const files = kind === 'photos' ? [...current] : ([] as File[])
   const errors: string[] = []
   for (const file of incoming) {
-    if (files.some((existing) => fileIdentity(existing) === fileIdentity(file))) continue
+    if (files.some((existing) => fileIdentity(existing) === fileIdentity(file))) {
+      errors.push(`${file.name}：已跳过重复文件`)
+      continue
+    }
     const error = !(kind === 'photos' ? /\.(jpe?g|png|webp|heic|heif)$/i : /\.xlsx$/i).test(
       file.name,
     )
@@ -75,5 +78,5 @@ export function selectFiles(current: File[], incoming: File[], kind: 'photos' | 
     if (error) errors.push(`${file.name}：${error}`)
     else files.push(file)
   }
-  return { files, errors }
+  return { files: kind === 'excel' && !files.length ? current : files, errors }
 }

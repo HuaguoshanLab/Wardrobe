@@ -2,6 +2,7 @@ import './conditions.css'
 import { TemplateControl } from './templates/control'
 import { FeedbackSuggestion } from './feedback-suggestion'
 import {
+  ClipboardCheck,
   BriefcaseBusiness,
   ChevronDown,
   CloudSun,
@@ -18,7 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { Button } from '../../components/ui/button'
 import { api } from '../../lib/http'
@@ -27,7 +28,7 @@ import { Choices } from './choices'
 import { RotationChoice } from './rotation-choice'
 import { previewConditions, requirementsSchema, type City, type Requirements } from './api'
 import { WeatherPanel } from './weather'
-import { WeatherSummary } from './weather-summary'
+import { WeatherSummary, cachedCurrent } from './weather-summary'
 import { ManualWeatherFields, manualSummary, type WeatherField } from './manual-weather'
 
 const occasionIcons = {
@@ -92,6 +93,7 @@ export function ConditionsPanel({
   submitted?: Requirements
   city?: City | null
 }) {
+  const client = useQueryClient()
   const missingTagButton = useRef<HTMLButtonElement>(null)
   const optionsRef = useRef<HTMLDetailsElement>(null)
   const weatherRef = useRef<HTMLDetailsElement>(null)
@@ -142,6 +144,7 @@ export function ConditionsPanel({
     if (weatherError === field) setWeatherError(null)
     preview.reset()
   }
+  const manualReading = { temperature_c: temperature.trim() ? Number(temperature) : NaN, condition }
   function save(data: Requirements, generate = false) {
     if (generate && generateBlocked) return
     setWeatherError(null)
@@ -156,10 +159,7 @@ export function ConditionsPanel({
     if (enteringManual) changeSource(true)
     const candidate = {
       ...data,
-      weather_override:
-        manual || enteringManual
-          ? { temperature_c: temperature.trim() ? Number(temperature) : NaN, condition }
-          : null,
+      weather_override: manual || enteringManual ? manualReading : null,
     }
     const parsed = requirementsSchema.safeParse(candidate)
     const issue = parsed.error?.issues[0]
@@ -200,7 +200,11 @@ export function ConditionsPanel({
         preview.reset()
         setValidation('')
         setWeatherError(null)
-        if (weatherRef.current) weatherRef.current.open = true
+        const ready = manual
+          ? requirementsSchema.shape.weather_override.safeParse(manualReading).success
+          : cachedCurrent(client, city)
+        if (!ready && weatherRef.current) weatherRef.current.open = true
+        return !!ready
       }}
     />
   )
@@ -262,7 +266,10 @@ export function ConditionsPanel({
           />
           <FeedbackSuggestion
             notes={values.notes ?? ''}
-            onApply={(notes) => form.setValue('notes', notes)}
+            onApply={(notes) => {
+              form.setValue('notes', notes)
+              preview.reset()
+            }}
           />
           <RotationChoice
             value={values.rotation_mode}
@@ -286,7 +293,9 @@ export function ConditionsPanel({
             <summary>
               <SlidersHorizontal size={17} aria-hidden="true" />
               更多条件
-              <span>{extras.join(' · ') || '风格、季节与标签'}</span>
+              <span>
+                {extras.join(' · ') || (tags.data?.length ? '风格、季节与标签' : '风格与季节')}
+              </span>
               <ChevronDown size={16} className="condition-chevron" aria-hidden="true" />
             </summary>
             <label>
@@ -315,15 +324,17 @@ export function ConditionsPanel({
               value={values.season_codes}
               onChange={(v) => form.setValue('season_codes', v)}
             />
-            <Choices
-              label="自定义标签"
-              options={Object.fromEntries(tags.data?.map((tag) => [tag.id, tag.name]) ?? [])}
-              value={values.custom_tag_ids}
-              onChange={(v) => form.setValue('custom_tag_ids', v)}
-            />
+            {!!tags.data?.length && (
+              <Choices
+                label="自定义标签"
+                options={Object.fromEntries(tags.data?.map((tag) => [tag.id, tag.name]) ?? [])}
+                value={values.custom_tag_ids}
+                onChange={(v) => form.setValue('custom_tag_ids', v)}
+              />
+            )}
             {missingTags.length > 0 && (
               <div className="notice">
-                <p>草稿中有 {missingTags.length} 个标签已删除，请移除后保存。其他条件会保留。</p>
+                <p>请移除 {missingTags.length} 个已失效标签后保存。</p>
                 <Button
                   type="button"
                   ref={missingTagButton}
@@ -342,7 +353,7 @@ export function ConditionsPanel({
               </div>
             )}
           </details>
-          <div className="condition-actions">
+          <div className="condition-actions action-grid">
             {onGenerate && (
               <Button
                 type="button"
@@ -355,12 +366,13 @@ export function ConditionsPanel({
               </Button>
             )}
             <Button type="submit" variant="outline" className="condition-check">
+              <ClipboardCheck size={17} aria-hidden="true" />
               {preview.isPending ? '正在核对…' : '核对条件'}
             </Button>
           </div>
           {generateBlocked && (
             <p id="anchor-blocked-hint" className="form-hint">
-              指定单品尚不能参与搭配，其他条件可以继续填写。
+              指定单品不可用，可先填写其他条件。
               <a className="text-link" href="#anchor-notice">
                 查看单品状态
               </a>
@@ -371,6 +383,17 @@ export function ConditionsPanel({
       {(validation || preview.error || taxonomy.error || tags.error) && (
         <p role="alert" className="error">
           {validation || (preview.error ?? taxonomy.error ?? tags.error)?.message}
+          {(taxonomy.error || tags.error) && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (taxonomy.error) void taxonomy.refetch()
+                if (tags.error) void tags.refetch()
+              }}
+            >
+              重试读取选项
+            </Button>
+          )}
         </p>
       )}
       {preview.data && (

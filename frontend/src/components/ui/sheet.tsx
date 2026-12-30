@@ -18,21 +18,16 @@ export function SheetFooter({ children }: { children: ReactNode }) {
   return target ? createPortal(children, target) : <>{children}</>
 }
 
-export function Sheet({
-  title,
-  trigger,
-  children,
-  open,
-  onOpenChange,
-  finalFocus,
-}: {
+type SheetProps = {
   title: string
-  trigger: ReactElement
   children: ReactNode
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
   finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus']
-}) {
+} & (
+  | { trigger: ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void }
+  | { trigger?: never; open: boolean; onOpenChange: (open: boolean) => void }
+)
+
+export function Sheet({ title, trigger, children, open, onOpenChange, finalFocus }: SheetProps) {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
   const [internalOpen, setInternalOpen] = useState(false)
   const visible = open ?? internalOpen
@@ -43,7 +38,7 @@ export function Sheet({
   useSheetHistory(visible, () => change(false))
   return (
     <Dialog.Root open={visible} onOpenChange={change}>
-      <Dialog.Trigger render={trigger} />
+      {trigger && <Dialog.Trigger render={trigger} />}
       <Dialog.Portal>
         <Dialog.Backdrop className="sheet-backdrop" />
         <Dialog.Popup className="sheet-popup" finalFocus={finalFocus}>

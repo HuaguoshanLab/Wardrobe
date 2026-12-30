@@ -37,7 +37,6 @@ export function EditGuard({
       )}
       <Sheet
         title={busy ? '正在保存' : '放弃未保存的修改？'}
-        trigger={<span hidden />}
         open={discard || blocker.state === 'blocked'}
         onOpenChange={(open) => {
           if (!open) close()

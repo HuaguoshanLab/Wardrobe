@@ -128,7 +128,7 @@ export function ItemStatusForm({
                 {validation}
               </small>
             )}
-            <div className="editor-save-bar">
+            <div className="editor-save-bar action-grid">
               <Button variant="outline" disabled={editor.busy && !pending} onClick={onCancel}>
                 取消
               </Button>

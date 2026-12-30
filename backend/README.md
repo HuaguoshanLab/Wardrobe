@@ -60,6 +60,8 @@ docker compose --profile test run --build --rm test
 
 使用独立测试服务和 wardrobe_test 数据库。测试夹具同时要求 WARDROBE_TEST_DATABASE=1 与数据库名以 _test 结尾才允许初始化/清理；不会清理正常 wardrobe 数据库。没有该显式配置时集成测试跳过，不可称为集成通过。
 
+历史 P7.2 至 P7.9 的独立环境沿用各自的 `scripts/compose.p7-*.json` 入口，共用[服务定义](../scripts/compose.p7-base.yaml)。P7.2 至 P7.7 挂载当前后端源码，P7.8 和 P7.9 使用各自的候选镜像。日常验证优先使用 `make verify`。
+
 结构及文档检查、HTTP 冒烟验证（从项目根目录）：
 
 ```sh

@@ -33,9 +33,6 @@
   background: var(--soft);
   color: var(--primary);
 }
-.settings-content .service-grid {
-  margin-top: 0;
-}
 .settings-content :where(input, button, select, textarea, a, summary) {
   scroll-margin-top: 100px;
 }
@@ -101,8 +98,10 @@
   padding-top: 0;
   margin-top: 0;
 }
-.settings-save-bar {
+.settings-save-bar[data-dirty] {
   position: sticky;
+}
+.settings-save-bar {
   bottom: 16px;
   z-index: 5;
   display: flex;
@@ -153,10 +152,10 @@
 }
 .settings-service-row {
   display: flex;
-  align-items: start;
+  align-items: center;
   gap: 16px;
   justify-content: space-between;
-  padding: 22px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--border);
 }
 .settings-service-row:last-child {
@@ -164,13 +163,7 @@
 }
 .settings-service-row h2 {
   font-size: 16px;
-  margin: 0 0 8px;
-}
-.settings-service-row p {
   margin: 0;
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.7;
 }
 .settings-service-row .badge {
   white-space: nowrap;
@@ -195,27 +188,6 @@
 .backup-section p {
   line-height: 1.8;
   font-size: 14px;
-}
-.backup-steps {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  list-style: none;
-  padding: 0;
-  margin: 20px 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.backup-steps li {
-  border-bottom: 2px solid var(--border);
-  padding: 8px 0;
-  flex: 1;
-  min-width: 100px;
-}
-.backup-steps [aria-current='step'] {
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
 }
 .backup-summary {
   display: grid;
@@ -245,7 +217,7 @@
     height: 42px;
   }
   .settings-save-bar {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(var(--nav-height) + 6px);
     padding: 10px 12px;
   }
   .settings-city-current {
@@ -271,4 +243,43 @@
 }
 .preference-editor :where(input, select, textarea) {
   scroll-margin-bottom: 180px;
+}
+
+.backup-section > .button,
+.backup-section > div > .button {
+  width: 100%;
+  margin-top: 12px;
+}
+.backup-section .attribute-form h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-block: 18px 6px;
+}
+.backup-section .attribute-form > label {
+  margin-block: 14px;
+}
+.backup-section input[type='file'] {
+  padding: 6px;
+  font-size: 14px;
+}
+.backup-section input[type='file']::file-selector-button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  margin-right: 8px;
+  color: var(--primary);
+  background: var(--soft);
+  cursor: pointer;
+}
+@media (max-width: 375px) {
+  .backup-section .step-progress {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .backup-section .step-progress li {
+    gap: 4px;
+  }
+  .backup-section .step-progress b {
+    width: 22px;
+    height: 22px;
+  }
 }

@@ -85,7 +85,7 @@ export function Tags({ onDeleted }: { onDeleted?: (id: string) => void }) {
           {mode === 'delete' ? (
             <>
               <h3>删除「{selected?.name}」？</h3>
-              <p className="muted">该标签会从衣服上移除，衣服本身和历史穿搭不会被删除。</p>
+              <p className="muted">将从衣服上移除此标签，保留衣服和历史穿搭。</p>
               <div className="actions">
                 <Button variant="outline" disabled={mutation.isPending} onClick={reset}>
                   取消
@@ -164,7 +164,7 @@ export function Tags({ onDeleted }: { onDeleted?: (id: string) => void }) {
                   </Button>
                 </p>
               )}
-              {tags.data?.length === 0 && <p className="tag-empty">还没有标签，添加第一个吧。</p>}
+              {tags.data?.length === 0 && <p className="tag-empty">暂无标签</p>}
               <div className="tag-manager-list">
                 {tags.data?.map((tag) => (
                   <div key={tag.id}>
@@ -201,12 +201,11 @@ export function Tags({ onDeleted }: { onDeleted?: (id: string) => void }) {
       </Sheet>
       <Sheet
         title="放弃未保存的标签？"
-        trigger={<button hidden type="button" />}
         finalFocus={() => (open ? true : triggerRef.current)}
         open={discard}
         onOpenChange={setDiscard}
       >
-        <p>标签名称尚未保存，放弃后将清除本次输入。</p>
+        <p>放弃后会清空未保存的标签名。</p>
         <div className="actions">
           <Button onClick={() => setDiscard(false)}>继续编辑</Button>
           <Button

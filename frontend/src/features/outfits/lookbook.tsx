@@ -1,3 +1,4 @@
+import { OutfitSummary } from './notes'
 import { OutfitActions } from '../collections'
 import { OutfitExplanation, formatTemperature } from './explanation'
 import { OutfitsPanel } from './panel'
@@ -9,6 +10,7 @@ import type { OutfitController } from './use-outfits'
 import { Sheet } from '../../components/ui/sheet'
 import { OutfitStart } from './start'
 import { LookbookPiece } from './lookbook-piece'
+import { displayPieces } from './pieces'
 import './lookbook-stage.css'
 import { OutfitStatus } from './task-status'
 import './outfits.css'
@@ -39,11 +41,11 @@ export function OutfitLookbook({
     setPreview({ id, selection: s?.selected_revision_id ?? null })
   const selected = !!revision && revision.id === s?.selected_revision_id
   const number = revisions.findIndex((item) => item.id === revision?.id) + 1
-  const pieces = revision?.items.filter((item) => item.source === 'wardrobe') ?? []
+  const pieces = displayPieces(revision?.items.filter((item) => item.source === 'wardrobe') ?? [])
   const suggestions = revision?.items.filter((item) => item.source === 'suggestion') ?? []
   return (
     <>
-      <OutfitStatus controller={c} compact />
+      <OutfitStatus controller={c} />
       {c.loading ? (
         <div className="lookbook-loading" role="status">
           <div className="lookbook-skeleton" aria-hidden="true" />
@@ -147,20 +149,9 @@ export function OutfitLookbook({
                     <Sheet
                       title="搭配说明"
                       trigger={
-                        <button
-                          className="stage-detail-button"
-                          aria-label="搭配说明"
-                          aria-describedby={
-                            revision.unmet_requirements.length > 0 ? 'stage-reminders' : undefined
-                          }
-                        >
+                        <button className="stage-detail-button" aria-label="搭配说明">
                           <ListChecks size={21} aria-hidden="true" />
                           <span>搭配说明</span>
-                          {revision.unmet_requirements.length > 0 && (
-                            <span id="stage-reminders" className="stage-reminders">
-                              {revision.unmet_requirements.length} 项提醒
-                            </span>
-                          )}
                         </button>
                       }
                     >
@@ -211,12 +202,10 @@ export function OutfitLookbook({
                 </aside>
               </div>
             </div>
+            <OutfitSummary revision={revision} />
             <RotationEvidence revision={revision} />
             <div className="stage-feedback" ref={setFeedbackContainer} />
-            <p className="stage-hint">
-              {revisions.length > 1 && <span className="stage-swipe-hint">左右滑动浏览 · </span>}
-              点开单品查看详情
-            </p>
+            {revisions.length > 1 && <p className="stage-hint">左右滑动切换方案</p>}
             {suggestions.length > 0 && (
               <div className="lookbook-suggestions">
                 <strong>未拥有建议</strong>
@@ -228,7 +217,7 @@ export function OutfitLookbook({
           </article>
           {!!s?.invalid_garment_ids.length && (
             <p className="lookbook-warning" role="status">
-              部分单品已不可用，重新穿着前请到“调整这套”检查或替换。
+              部分单品不可用，请在「调整这套」中检查或替换。
             </p>
           )}
         </>

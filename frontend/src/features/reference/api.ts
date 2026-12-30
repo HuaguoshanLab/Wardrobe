@@ -54,11 +54,25 @@ const status = z.enum([
   'cancelled',
   'interrupted',
 ])
+const outcome = z.object({
+  no_match: z.boolean(),
+  no_match_reason: z
+    .enum(['empty_wardrobe', 'missing_top', 'missing_bottom', 'missing_base', 'no_shared_category'])
+    .nullish(),
+  reference_version: z.int().positive().nullish(),
+}) satisfies z.ZodType<
+  Pick<
+    components['schemas']['ReferenceResult'],
+    'no_match' | 'no_match_reason' | 'reference_version'
+  >
+>
+export type MatchOutcome = z.infer<typeof outcome>
 const jobSchema = z.object({
+  kind: z.string().optional(),
   id: z.uuid(),
   status,
   error: z.object({ message: z.string() }).nullable(),
-  result: z.object({ no_match: z.boolean() }).passthrough().nullable(),
+  result: outcome.nullable(),
 })
 export const getJob = (id: string) => api(`/jobs/${id}`, jobSchema)
 export const cancelJob = (id: string) => api(`/jobs/${id}/cancel`, jobSchema, { method: 'POST' })

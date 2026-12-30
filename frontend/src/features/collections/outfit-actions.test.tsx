@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { OutfitActions } from './outfit-actions'
 import type { Revision } from '../outfits'
 
@@ -24,6 +25,9 @@ const revision: Revision = {
 }
 const writes: { path: string; body: unknown; key: string | null }[] = []
 const server = setupServer(
+  http.get('/api/v1/favorites', () =>
+    HttpResponse.json({ data: { items: [], next_cursor: null }, request_id: id }),
+  ),
   http.post('/api/v1/:kind', async ({ request, params }) => {
     writes.push({
       path: String(params.kind),
@@ -44,7 +48,9 @@ function mount() {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <OutfitActions revision={revision} />
+      <RouterProvider
+        router={createMemoryRouter([{ path: '/', element: <OutfitActions revision={revision} /> }])}
+      />
     </QueryClientProvider>,
   )
 }
@@ -53,7 +59,7 @@ it('opening and dismissing record sheets is read-only; collecting never records 
   mount()
   await user.click(screen.getByRole('button', { name: '记录穿着' }))
   await user.click(screen.getByRole('button', { name: '关闭面板' }))
-  await user.click(screen.getByRole('button', { name: '收藏' }))
+  await user.click(await screen.findByRole('button', { name: '收藏' }))
   expect(writes).toHaveLength(0)
   await user.type(screen.getByLabelText('收藏名称（选填）'), '通勤')
   await user.click(screen.getByRole('button', { name: '确认收藏' }))
@@ -95,7 +101,7 @@ it('an ambiguous save stays recoverable after closing and remounting with its or
   )
   const user = userEvent.setup()
   const view = mount()
-  await user.click(screen.getByRole('button', { name: '收藏' }))
+  await user.click(await screen.findByRole('button', { name: '收藏' }))
   await user.type(screen.getByLabelText('收藏名称（选填）'), '原始名称')
   await user.click(screen.getByRole('button', { name: '确认收藏' }))
   await screen.findByRole('alert')
@@ -107,4 +113,47 @@ it('an ambiguous save stays recoverable after closing and remounting with its or
   await screen.findByText('已收藏这套搭配')
   expect(writes).toHaveLength(2)
   expect(writes[1]).toEqual(writes[0])
+})
+
+it('restores a favorite after reload and removes it only after explicit confirmation', async () => {
+  const user = userEvent.setup()
+  let saved = true
+  const deletes: string[] = []
+  server.use(
+    http.get('/api/v1/favorites', () =>
+      HttpResponse.json({
+        request_id: id,
+        data: {
+          items: saved
+            ? [
+                {
+                  id,
+                  revision_id: id,
+                  revision,
+                  name: '通勤',
+                  created_at: revision.created_at,
+                  version: 3,
+                },
+              ]
+            : [],
+          next_cursor: null,
+        },
+      }),
+    ),
+    http.delete('/api/v1/favorites/' + id, ({ request }) => {
+      deletes.push(request.headers.get('If-Match')!)
+      saved = false
+      return HttpResponse.json({ request_id: id, data: { id } })
+    }),
+  )
+  mount()
+  await user.click(await screen.findByRole('button', { name: '取消收藏这套' }))
+  await user.click(screen.getByRole('button', { name: '关闭面板' }))
+  expect(deletes).toEqual([])
+  await user.click(screen.getByRole('button', { name: '取消收藏这套' }))
+  await user.click(await screen.findByRole('button', { name: '确认取消收藏' }))
+  await screen.findByText('已取消收藏')
+  expect(screen.getByRole('button', { name: '收藏' })).toHaveAttribute('aria-pressed', 'false')
+  expect(deletes).toEqual(['3'])
+  expect(writes).toHaveLength(0)
 })

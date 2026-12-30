@@ -165,7 +165,7 @@ export function WardrobePage() {
             <section className="panel planned">
               <Shirt size={40} />
               <h2>{activeFilters ? '没有找到匹配的单品' : '让第一件衣服住进来'}</h2>
-              {!activeFilters && <p>上传照片或导入 Excel，确认后加入衣橱。</p>}
+              {!activeFilters && <p>可上传照片或导入 Excel。</p>}
               {activeFilters ? (
                 <Button variant="outline" onClick={list.resetAll}>
                   查看全部衣服

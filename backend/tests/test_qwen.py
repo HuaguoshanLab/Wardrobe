@@ -1,3 +1,4 @@
+import json
 from unittest.mock import patch
 
 import httpx
@@ -25,8 +26,6 @@ def test_qwen_json_request_and_response():
     )
     with patch("app.providers.qwen.get_settings", return_value=SETTINGS):
         assert invoke({"test": "data"}, "outfits", 10)["message"] == "没有匹配"
-    import json
-
     body = json.loads(route.calls.last.request.content)
     assert body["model"] == "qwen3-vl-plus"
     assert body["response_format"] == {"type": "json_object"}
@@ -36,6 +35,51 @@ def test_qwen_json_request_and_response():
     assert {"top", "bottom", "shoes"} <= set(choices)
     assert not {"上装", "配色优化", "替代方案"} & set(choices)
     assert "test-secret" not in route.calls.last.request.url.path
+
+
+@respx.mock
+def test_intent_only_receives_current_positions_and_their_identifying_features():
+    route = respx.post(URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"scope":"clarify"}'}}]},
+        )
+    )
+    base = {
+        "item_id": "position",
+        "slot": "top",
+        "source": "wardrobe",
+        "garment_id": "not-a-target",
+        "image_url": "/api/private",
+        "attributes": {"name": "短袖", "material": "cotton", "price": "100"},
+    }
+    data = {
+        "message": "换掉棉质的",
+        "context": {
+            "base_items": [base],
+            "candidates": [{"id": "unrelated"}],
+            "rotation": {"garment_days": {"unrelated": 4}},
+            "city": {"name": "北京"},
+        },
+    }
+    with patch("app.providers.qwen.get_settings", return_value=SETTINGS):
+        assert invoke(data, "intent", 10)["scope"] == "clarify"
+    system, request = json.loads(route.calls.last.request.content)["messages"]
+    assert "replace_items" in system["content"] and "outfits" not in system["content"]
+    assert json.loads(request["content"]) == {
+        "message": "换掉棉质的",
+        "context": {
+            "base_items": [
+                {
+                    "item_id": "position",
+                    "slot": "top",
+                    "source": "wardrobe",
+                    "attributes": {"name": "短袖", "material": "cotton"},
+                }
+            ]
+        },
+    }
+    assert data["context"]["base_items"][0]["garment_id"] == "not-a-target"
 
 
 @respx.mock

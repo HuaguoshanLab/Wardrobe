@@ -108,9 +108,15 @@
   text-decoration: underline;
 }
 .weather-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-bottom: 0;
   gap: 8px;
+}
+.weather-actions .button:only-child {
+  width: 100%;
 }
 .weather-actions .button {
   padding-inline: 12px;

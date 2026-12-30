@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: '../data/acceptance/content-audit/results.json' }]],
   use: {
     ...devices['Pixel 7'],
-    baseURL: 'http://localhost:8088',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8088',
     channel: 'chromium',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',

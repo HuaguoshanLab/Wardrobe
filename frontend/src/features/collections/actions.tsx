@@ -10,7 +10,11 @@ import { refreshAction } from './recovery'
 import { sessionSchema } from '../outfits'
 import { RecordActionForm, actionTitle, type RecordAction } from './action-form'
 
-export function useRecordActions(afterWear?: (day: string) => string | undefined) {
+export function useRecordActions(
+  afterWear?: (day: string) => string | undefined,
+  lookbookId?: string,
+) {
+  const [saved, setSaved] = useState('')
   const [action, setAction] = useState<RecordAction | null>(null)
   const [dirty, setDirty] = useState(false)
   const [discard, setDiscard] = useState(false)
@@ -20,19 +24,30 @@ export function useRecordActions(afterWear?: (day: string) => string | undefined
   const focus = useRef<HTMLElement | null>(null)
   const form = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
-  const op = useOperation('collections', (value, path, method) => {
-    setAction(null)
-    setDirty(false)
-    setDiscard(false)
-    if (afterWear && method !== 'DELETE' && path.startsWith('/wear-records')) {
-      const wear = wearSchema.safeParse(value)
-      if (wear.success) {
-        const target = afterWear(wear.data.worn_on)
-        if (target) setDestination(target)
+  const op = useOperation(
+    lookbookId ? `lookbook.${lookbookId}` : 'collections',
+    (value, path, method) => {
+      if (lookbookId)
+        setSaved(
+          method === 'DELETE'
+            ? '已取消收藏'
+            : path === '/favorites'
+              ? '已收藏这套搭配'
+              : '穿着记录已保存',
+        )
+      setAction(null)
+      setDirty(false)
+      setDiscard(false)
+      if (afterWear && method !== 'DELETE' && path.startsWith('/wear-records')) {
+        const wear = wearSchema.safeParse(value)
+        if (wear.success) {
+          const target = afterWear(wear.data.worn_on)
+          if (target) setDestination(target)
+        }
       }
-    }
-    if (path === '/outfit-sessions') setDestination(`/outfits/${sessionSchema.parse(value).id}`)
-  })
+      if (path === '/outfit-sessions') setDestination(`/outfits/${sessionSchema.parse(value).id}`)
+    },
+  )
   const blocker = useBlocker(!!action && (dirty || op.sending))
   // Wait for the sheet's asynchronous history POP as well as the form/guard update.
   useEffect(() => {
@@ -79,14 +94,22 @@ export function useRecordActions(afterWear?: (day: string) => string | undefined
       setDirty(false)
       setRefreshError('')
       setDiscard(false)
+      setSaved('')
       setAction(next)
     },
-    feedback: !action && <OperationNotice operation={op} />,
+    feedback:
+      !action &&
+      (lookbookId && saved && !op.pending ? (
+        <p className="save-feedback" role="status">
+          {saved}
+        </p>
+      ) : (
+        <OperationNotice operation={lookbookId ? { ...op, notice: '' } : op} />
+      )),
     panel: (
       <>
         <Sheet
           title={action ? actionTitle(action) : '搭配操作'}
-          trigger={<span hidden />}
           open={!!action}
           onOpenChange={(value) => {
             if (!value) close()
@@ -109,7 +132,7 @@ export function useRecordActions(afterWear?: (day: string) => string | undefined
                   sending: op.sending || refreshing,
                 }}
               />
-              {op.pending && (
+              {op.pending && !op.sending && (
                 <p className="muted">
                   放弃待发操作会读取最新版本并保留你的修改，请核对后再次保存。
                 </p>
@@ -124,7 +147,6 @@ export function useRecordActions(afterWear?: (day: string) => string | undefined
         </Sheet>
         <Sheet
           title={op.sending ? '正在保存' : '放弃未保存的修改？'}
-          trigger={<span hidden />}
           open={discard || blocker.state === 'blocked'}
           onOpenChange={(value) => {
             if (!value) {

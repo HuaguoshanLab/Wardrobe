@@ -115,35 +115,3 @@
     align-items: flex-start;
   }
 }
-.import-progress {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 0;
-  margin: 0 0 24px;
-  list-style: none;
-  color: var(--muted);
-  font-size: 13px;
-}
-.import-progress li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.import-progress b {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #e8eddf;
-  color: var(--primary);
-}
-.import-progress [aria-current] {
-  color: var(--primary);
-  font-weight: 600;
-}
-.import-progress [aria-current] b {
-  background: var(--primary);
-  color: white;
-}

@@ -99,8 +99,7 @@
   margin: 0;
   font-size: 16px;
 }
-.template-context p,
-.template-empty span {
+.template-context p {
   font-size: 14px;
   color: var(--muted);
 }
@@ -145,14 +144,6 @@
 .template-notes p {
   margin-top: 8px;
 }
-.template-management {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.template-management > .button {
-  flex: 1 1 auto;
-}
 .template-recovery-actions {
   display: grid;
   gap: 10px;
@@ -169,18 +160,6 @@
 .template-actions .form-hint {
   margin: 0;
   font-size: 13px;
-}
-.template-action-buttons {
-  display: flex;
-  gap: 10px;
-}
-.template-action-buttons > .button {
-  flex: 1;
-  min-width: 0;
-  white-space: normal;
-  height: auto;
-  min-height: 44px;
-  padding: 10px 12px;
 }
 .template-editor .template-counter {
   text-align: right;

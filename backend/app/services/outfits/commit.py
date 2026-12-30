@@ -9,7 +9,7 @@ from app.db.models import utcnow
 from app.db.outfits import OutfitMessage, OutfitRevision
 from app.db.session import session_factory
 from app.db.wardrobe import Garment
-from app.domain.outfit_explanations import EXPLANATION_VERSION, explain, summary
+from app.domain.outfit_explanations import EXPLANATION_VERSION, condition_notes, explain, summary
 from app.domain.outfits import validate_proposals
 from app.domain.rotation import assessment
 from app.domain.taxonomy import TAXONOMY
@@ -68,6 +68,7 @@ def commit_result(job_id: UUID, token: UUID) -> None:
             raise AppError("CONSTRAINT_CONFLICT", "会话任务已改变")
         garments = {g.id: g for g in rows}
         revisions: list[UUID] = []
+        all_notes: list[str] = []
         for position, proposal in enumerate(output.outfits):
             items: list[ItemSnapshot] = []
             preserved = {
@@ -95,15 +96,6 @@ def commit_result(job_id: UUID, token: UUID) -> None:
                     if i.source == "suggestion" and i.item_id not in intent.target_item_ids
                 )
             for suggestion in proposal.suggestions:
-                if (
-                    intent
-                    and intent.scope == "replace_items"
-                    and suggestion.category
-                    not in {
-                        i.slot for i in context.base_items if i.item_id in intent.target_item_ids
-                    }
-                ):
-                    continue
                 items.append(
                     ItemSnapshot(
                         item_id=uuid4(),
@@ -112,6 +104,10 @@ def commit_result(job_id: UUID, token: UUID) -> None:
                         description=f"未拥有建议：可考虑补充{TAXONOMY['category'][suggestion.category]}，具体属性待确认。",
                     )
                 )
+            notes = condition_notes(
+                [i.attributes for i in items if i.source == "wardrobe"], context
+            )
+            all_notes.extend(notes)
             revision = OutfitRevision(
                 id=uuid4(),
                 session_id=row.id,
@@ -122,7 +118,7 @@ def commit_result(job_id: UUID, token: UUID) -> None:
                 else None,
                 items=[i.model_dump(mode="json") for i in items],
                 reason=explain(items, proposal.aesthetic_codes),
-                unmet_requirements=proposal.unmet_requirements,
+                unmet_requirements=notes,
                 weather_snapshot=context.weather,
                 request_snapshot={
                     "requirements": context.requirements.model_dump(mode="json"),
@@ -149,12 +145,14 @@ def commit_result(job_id: UUID, token: UUID) -> None:
             else:
                 row.latest_revision_ids = list(map(str, revisions))
             row.selected_revision_id = revisions[0]
-        unmet = list(dict.fromkeys(m for p in output.outfits for m in p.unmet_requirements))
+        unmet = list(dict.fromkeys(all_notes))
         message = summary(
             len(revisions),
             empty_wardrobe=not context.candidates,
             clarify=bool(intent and intent.scope == "clarify"),
         )
+        if not revisions and intent and intent.scope == "replace_items":
+            message = "这次没找到合适的替换，已保留原搭配。"
         result = OutfitResult(
             session_id=row.id,
             revision_ids=revisions,

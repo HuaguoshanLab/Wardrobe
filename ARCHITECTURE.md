@@ -1,6 +1,6 @@
 # 架构设计
 
-版本：0.7.9。更新日期：2026-11-12。P1–P5 已实现，P5 运行和备份限制见 [P5](docs/P5.md)；真实搭配、照片识别与和风账号已有小样本验收；当前证据见 [DEVELOPMENT](docs/DEVELOPMENT.md)。实际交付见 [P1](docs/P1.md)、[P2](docs/P2.md)、[P3](docs/P3.md)，P4 实现见 [P4](docs/P4.md)，文档审查记录见 [REVIEW](docs/REVIEW.md)。
+版本 0.7.9，更新于 2026-12-29。衣橱围绕单品和多选组织，搭配、旅行和参考图复用任务与快照。已下线工具的历史表继续参与[备份恢复](docs/P5.md)。功能范围变更见 [D-38](docs/DECISIONS.md)。
 
 产品行为见 [PRODUCT](docs/PRODUCT.md)，字段和协议见 [CONTRACTS](docs/CONTRACTS.md)，实施状态见 [DEVELOPMENT](docs/DEVELOPMENT.md)。本文是技术栈和模块边界的主要维护位置。
 
@@ -42,7 +42,7 @@
 | 后台任务 | 独立 worker、PostgreSQL Job 表与 SKIP LOCKED | P1 已验证领取、租约、幂等及中断；决策见 P1/D-09 |
 | 文件 | 本地文件系统与持久化挂载 | 图片、临时导入和备份 |
 | 工具 | uv、Ruff、mypy | 依赖、格式及类型检查 |
-| 测试 | pytest、pytest-asyncio、HTTPX、RESPX、Fake Provider | 可重复离线验证与真实集成 |
+| 测试 | pytest、HTTPX、RESPX、Fake Provider、Vitest、Playwright | 单元测试与隔离数据库、浏览器回归 |
 | 部署 | Docker Compose | 静态前端/API/worker/PostgreSQL |
 | 后续 | Capacitor、pgvector | 套壳与向量能力预留，首版不实现 |
 

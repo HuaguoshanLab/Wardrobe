@@ -1,9 +1,18 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
+  // The local wardrobe may already have favorited the current outfit.
+  await page.route('**/api/v1/favorites?*', (route) =>
+    route.fulfill({
+      json: {
+        request_id: '00000000-0000-4000-8000-000000000001',
+        data: { items: [], next_cursor: null },
+      },
+    }),
+  )
   // These UX checks are safe on the user's running app: block every API write.
   await page.route('**/api/v1/**', (route) =>
-    route.request().method() === 'GET' ? route.continue() : route.abort('blockedbyclient'),
+    route.request().method() === 'GET' ? route.fallback() : route.abort('blockedbyclient'),
   )
 })
 
@@ -425,7 +434,7 @@ test('collection and wear confirmations send only the displayed revision and ret
   // Mock mutations in the browser; never create records in the user's database.
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
-    if (request.method() === 'GET') return route.continue()
+    if (request.method() === 'GET') return route.fallback()
     const path = new URL(request.url()).pathname
     if (['/api/v1/favorites', '/api/v1/wear-records'].includes(path)) {
       writes.push({ path, body: request.postDataJSON() })

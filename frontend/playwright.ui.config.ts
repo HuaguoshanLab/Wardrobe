@@ -5,6 +5,7 @@ export default defineConfig({
   ...config,
   testMatch: [
     'ui.spec.ts',
+    'interaction-consistency.spec.ts',
     'daily-flow.spec.ts',
     'detail-flow.spec.ts',
     'wardrobe-ui.spec.ts',

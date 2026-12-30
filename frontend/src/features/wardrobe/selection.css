@@ -286,6 +286,9 @@
   font-size: 12px;
   color: var(--muted);
 }
+.wardrobe-selection-actions > .button:only-child {
+  width: 100%;
+}
 .wardrobe-selection-actions > :is(a, button:not(.button)):first-child {
   background: var(--primary);
   color: var(--surface);

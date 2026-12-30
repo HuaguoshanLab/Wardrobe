@@ -16,17 +16,18 @@ export function FeedbackFeelings({
       {(Object.keys(titles) as Feeling[]).map((key) => (
         <fieldset className="feedback-choices" key={key}>
           <legend>{titles[key]}</legend>
-          <div className="feedback-choice-status">
-            <Button
-              variant="outline"
-              className="feedback-clear"
-              aria-label={`清除${titles[key]}`}
-              disabled={!data[key]}
-              onClick={() => onChange(key, null)}
-            >
-              {data[key] ? '清除' : '未评价'}
-            </Button>
-          </div>
+          {data[key] && (
+            <div className="feedback-choice-status">
+              <Button
+                variant="outline"
+                className="feedback-clear"
+                aria-label={`清除${titles[key]}`}
+                onClick={() => onChange(key, null)}
+              >
+                清除
+              </Button>
+            </div>
+          )}
           <div className="feedback-choice-options">
             {Object.entries(labels[key]).map(([value, label]) => (
               <label key={value}>
@@ -34,6 +35,9 @@ export function FeedbackFeelings({
                   type="radio"
                   name={key}
                   checked={data[key] === value}
+                  onClick={() => {
+                    if (data[key] === value) onChange(key, null)
+                  }}
                   onChange={() => onChange(key, value as Feedback[typeof key])}
                 />
                 <span>{label}</span>

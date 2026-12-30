@@ -10,7 +10,9 @@ from app.core.errors import AppError
 from app.db.models import utcnow
 from app.db.session import session_factory
 from app.db.wardrobe import Garment, Tag
+from app.domain.outfits import can_replace
 from app.jobs.queue import check_lease
+from app.schemas.outfits import Intent, OutfitContext
 from app.schemas.profile import Preferences, Requirements
 from app.services.garment_state import eligible_filter
 from app.services.jobs import append_event, get_job
@@ -75,8 +77,15 @@ def prepare_context(job_id: UUID, token: UUID) -> dict[str, JsonValue]:
             "deadline": (utcnow() + timedelta(seconds=300)).isoformat(),
             "weather": {},
         }
-    # Network I/O never holds business row locks. Empty wardrobes need no weather/model call.
-    if garments:
+    # Only fetch weather for requests that can produce a new outfit. Chat targets
+    # are still unknown at this stage, so those are checked after intent parsing.
+    needs_weather = bool(garments)
+    if needs_weather and data.get("scope") == "replace_items":
+        intent = Intent.model_validate(
+            {"scope": "replace_items", "target_item_ids": data["target_item_ids"]}
+        )
+        needs_weather = can_replace(OutfitContext.model_validate(context), intent)
+    if needs_weather:
         now = utcnow()
         today = now.astimezone(ZoneInfo("Asia/Shanghai")).date()
         if requirements.weather_override:
@@ -107,7 +116,6 @@ def prepare_context(job_id: UUID, token: UUID) -> dict[str, JsonValue]:
         job = get_job(db, job_id, lock=True)
         check_lease(job, token)
         job.input_snapshot = {**job.input_snapshot, "context": context}
-        append_event(
-            db, job, "progress", {"stage": "context", "message": "已读取最新偏好、天气和可用衣服"}
-        )
+        message = "已读取最新偏好、天气和可用衣服" if needs_weather else "已核对衣橱中的可用单品"
+        append_event(db, job, "progress", {"stage": "context", "message": message})
     return context

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Sheet } from '../../components/ui/sheet'
 import { getTaxonomy } from '../wardrobe'
-import { RotationEvidence, type Revision } from '../outfits'
+import { OutfitNotes, OutfitSummary, RotationEvidence, type Revision } from '../outfits'
 import { RecordImage } from './preview'
 
 const labels = {
@@ -26,7 +26,7 @@ export function Snapshot({ revision }: { revision: Revision }) {
     const values = Array.isArray(value) ? value : value != null && value !== '' ? [value] : []
     return values.length
       ? values.map((v) => taxonomy.data?.fields[field]?.[String(v)] ?? String(v)).join('、')
-      : '未标注'
+      : ''
   }
   return (
     <>
@@ -55,12 +55,14 @@ export function Snapshot({ revision }: { revision: Revision }) {
                     </p>
                   )}
                   <dl>
-                    {Object.entries(labels).map(([field, label]) => (
-                      <div key={field}>
-                        <dt>{label}</dt>
-                        <dd>{display(field, item.attributes[field])}</dd>
-                      </div>
-                    ))}
+                    {Object.entries(labels)
+                      .filter(([key]) => display(key, item.attributes[key]))
+                      .map(([field, label]) => (
+                        <div key={field}>
+                          <dt>{label}</dt>
+                          <dd>{display(field, item.attributes[field])}</dd>
+                        </div>
+                      ))}
                   </dl>
                 </div>
               </Sheet>
@@ -69,17 +71,24 @@ export function Snapshot({ revision }: { revision: Revision }) {
         </div>
         {!owned.length && <p className="muted">这套搭配没有衣橱单品。</p>}
       </div>
+      <OutfitSummary revision={revision} />
       <RotationEvidence revision={revision} />
-      <div className="record-weather">
-        <span>当时天气</span>
-        <strong>
-          {typeof temperature === 'number' ? `${Math.round(temperature)}℃` : '温度未知'} ·{' '}
-          {String(revision.weather_snapshot.condition || '天气未知')}
-        </strong>
-        <small>
-          {source === 'manual' ? '手动填写' : source === 'qweather' ? '和风天气' : '来源未标注'}
-        </small>
-      </div>
+      {(typeof temperature === 'number' || !!revision.weather_snapshot.condition) && (
+        <div className="record-weather">
+          <span>当时天气</span>
+          <strong>
+            {[
+              typeof temperature === 'number' && String(Math.round(temperature)) + '℃',
+              revision.weather_snapshot.condition,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </strong>
+          {(source === 'manual' || source === 'qweather') && (
+            <small>{source === 'manual' ? '手动填写' : '和风天气'}</small>
+          )}
+        </div>
+      )}
       {!!suggestions.length && (
         <section className="record-suggestions">
           <h2>未拥有的搭配建议</h2>
@@ -88,20 +97,7 @@ export function Snapshot({ revision }: { revision: Revision }) {
           ))}
         </section>
       )}
-      {!!revision.unmet_requirements.length && (
-        <section className="record-unmet">
-          <h2>这套搭配的未满足项</h2>
-          <ul>
-            {revision.unmet_requirements.map((text, index) => (
-              <li key={index}>{text}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <details className="record-explanation">
-        <summary>搭配说明</summary>
-        <p>{revision.reason || '没有额外说明。'}</p>
-      </details>
+      <OutfitNotes revision={revision} />
     </>
   )
 }

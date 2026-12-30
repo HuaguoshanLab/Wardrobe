@@ -5,7 +5,7 @@ import type { CareDraft } from './state'
 export function changePreview(g: Garment, draft: CareDraft) {
   if (draft.action === 'location_set') return `新位置：${draft.location.trim()}`
   if (draft.action === 'location_clear')
-    return g.lifecycle.location ? '新位置：未填写（清空）' : '位置已未填写，无需修改'
+    return g.lifecycle.location ? '将清空收纳位置' : '未设置位置，无需修改'
   const existing = new Set(g.custom_tag_ids)
   const count = draft.tag_ids.filter((id) =>
     draft.action === 'tags_add' ? !existing.has(id) : existing.has(id),

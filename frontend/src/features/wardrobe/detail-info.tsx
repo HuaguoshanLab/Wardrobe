@@ -54,11 +54,13 @@ export function DetailIdentity({
         <h2>{summary.name}</h2>
         <StatusControl summary={summary} onOpen={onStatus} disabled={disabled} />
       </div>
-      <p>
-        {parts.map((value, i) => (
-          <span key={i}>{value}</span>
-        ))}
-      </p>
+      {!!parts.length && (
+        <p>
+          {parts.map((value, i) => (
+            <span key={i}>{value}</span>
+          ))}
+        </p>
+      )}
     </div>
   )
 }

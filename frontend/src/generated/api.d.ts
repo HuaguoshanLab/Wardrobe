@@ -2096,6 +2096,13 @@ export interface components {
             /** Expected Version */
             expected_version: number;
         };
+        /** Guidance */
+        Guidance: {
+            /** Summary */
+            summary: string;
+            /** Attention */
+            attention: string[];
+        };
         /** Health */
         Health: {
             /** Status */
@@ -2634,6 +2641,10 @@ export interface components {
              * @default false
              */
             no_match: boolean;
+            /** No Match Reason */
+            no_match_reason?: ("empty_wardrobe" | "missing_top" | "missing_bottom" | "missing_base" | "no_shared_category") | null;
+            /** Reference Version */
+            reference_version?: number | null;
         };
         /** ReferenceVersion */
         ReferenceVersion: {
@@ -2762,6 +2773,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            guidance?: components["schemas"]["Guidance"] | null;
         };
         /** RowPatch */
         RowPatch: {
@@ -3124,6 +3136,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            guidance?: components["schemas"]["Guidance"] | null;
         };
         /** TravelUpdate */
         TravelUpdate: {

@@ -2,10 +2,10 @@ from datetime import date
 from uuid import UUID
 
 from sqlalchemy import or_, select, text
-from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.db.collections import Favorite, WearRecord
+from app.db.outfits import OutfitRevision
 from app.db.session import session_factory
 from app.schemas.collections import (
     Deleted,
@@ -23,14 +23,13 @@ from app.services.operations import receipt, save_receipt
 from app.services.outfits.sessions import get_revision
 
 
-def view(db: Session, row: Favorite | WearRecord) -> FavoriteView | WearView:
-    revision = RevisionView.model_validate(get_revision(db, row.revision_id))
+def view(row: Favorite | WearRecord, saved: OutfitRevision) -> FavoriteView | WearView:
     common = dict(
         id=row.id,
         revision_id=row.revision_id,
         version=row.version,
         created_at=row.created_at,
-        revision=revision,
+        revision=RevisionView.model_validate(saved),
     )
     if isinstance(row, Favorite):
         return FavoriteView.model_validate({**common, "name": row.name})
@@ -41,7 +40,7 @@ def view(db: Session, row: Favorite | WearRecord) -> FavoriteView | WearView:
 
 def favorites(limit: int, cursor: UUID | None) -> FavoriteList:
     with session_factory()() as db:
-        query = select(Favorite)
+        query = select(Favorite, OutfitRevision).join(OutfitRevision)
         if cursor:
             previous = db.get(Favorite, cursor)
             if not previous:
@@ -52,14 +51,12 @@ def favorites(limit: int, cursor: UUID | None) -> FavoriteList:
                     (Favorite.created_at == previous.created_at) & (Favorite.id < cursor),
                 )
             )
-        rows = list(
-            db.scalars(
-                query.order_by(Favorite.created_at.desc(), Favorite.id.desc()).limit(limit + 1)
-            )
-        )
+        rows = db.execute(
+            query.order_by(Favorite.created_at.desc(), Favorite.id.desc()).limit(limit + 1)
+        ).all()
         return FavoriteList(
-            items=[FavoriteView.model_validate(view(db, r)) for r in rows[:limit]],
-            next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+            items=[FavoriteView.model_validate(view(row, saved)) for row, saved in rows[:limit]],
+            next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
         )
 
 
@@ -67,7 +64,7 @@ def wears(limit: int, cursor: UUID | None, start: date | None, end: date | None)
     if start and end and start > end:
         raise AppError("INVALID_DATE_RANGE", "起始日期不能晚于结束日期", 422)
     with session_factory()() as db:
-        query = select(WearRecord)
+        query = select(WearRecord, OutfitRevision).join(OutfitRevision)
         if start:
             query = query.where(WearRecord.worn_on >= start)
         if end:
@@ -82,14 +79,12 @@ def wears(limit: int, cursor: UUID | None, start: date | None, end: date | None)
                     (WearRecord.created_at == previous.created_at) & (WearRecord.id < cursor),
                 )
             )
-        rows = list(
-            db.scalars(
-                query.order_by(WearRecord.created_at.desc(), WearRecord.id.desc()).limit(limit + 1)
-            )
-        )
+        rows = db.execute(
+            query.order_by(WearRecord.created_at.desc(), WearRecord.id.desc()).limit(limit + 1)
+        ).all()
         return WearList(
-            items=[WearView.model_validate(view(db, r)) for r in rows[:limit]],
-            next_cursor=rows[limit - 1].id if len(rows) > limit else None,
+            items=[WearView.model_validate(view(row, saved)) for row, saved in rows[:limit]],
+            next_cursor=rows[limit - 1][0].id if len(rows) > limit else None,
         )
 
 
@@ -102,7 +97,7 @@ def create(payload: FavoriteCreate | WearCreate, key: str) -> FavoriteView | Wea
         if old:
             return schema.model_validate(old.response)
         db.execute(text("SELECT pg_advisory_xact_lock(51002)"))
-        get_revision(db, payload.revision_id)
+        revision = get_revision(db, payload.revision_id)
         row: Favorite | WearRecord | None
         if isinstance(payload, FavoriteCreate):
             row = db.scalar(select(Favorite).where(Favorite.revision_id == payload.revision_id))
@@ -123,7 +118,7 @@ def create(payload: FavoriteCreate | WearCreate, key: str) -> FavoriteView | Wea
                 )
         db.add(row)
         db.flush()
-        result = view(db, row)
+        result = view(row, revision)
         save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
         return result
 
@@ -174,6 +169,6 @@ def change(
                     raise AppError("WEAR_EXISTS", "该日期已记录此搭配，请编辑已有记录")
                 row.worn_on, row.notes = payload.worn_on, payload.notes.strip()
             row.version += 1
-            result = view(db, row)
+            result = view(row, get_revision(db, row.revision_id))
         save_receipt(db, operation, key, digest, result.model_dump(mode="json"))
         return result

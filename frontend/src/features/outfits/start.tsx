@@ -28,7 +28,10 @@ export function OutfitStart({
     )
 
   const prepare = (
-    <Link to={preparePath} className={empty ? 'start-secondary' : 'button button-primary'}>
+    <Link
+      to={preparePath}
+      className={empty ? 'button button-outline start-secondary' : 'button button-primary'}
+    >
       <Sparkles size={18} aria-hidden="true" />
       准备搭配
     </Link>
@@ -38,12 +41,8 @@ export function OutfitStart({
       <section className="lookbook-empty">
         <div className="start-copy">
           <h2>{empty ? '从一件衣服开始' : '今天想怎么穿？'}</h2>
-          <p>
-            {empty
-              ? '还没有可穿单品。可上传照片或导入表格。'
-              : '选个场合，看看衣橱里的衣服怎么搭。'}
-          </p>
-          <div className="start-actions">
+          {empty && <p>还没有可穿单品</p>}
+          <div className="start-actions action-grid">
             {empty && (
               <Link to="/imports" className="button button-primary">
                 <Plus size={19} aria-hidden="true" />
@@ -53,7 +52,7 @@ export function OutfitStart({
             {prepare}
             {!empty && (
               <Link
-                className="start-secondary"
+                className="button button-outline start-secondary"
                 to="/collections/manual"
                 state={{ manualReturn: pathname }}
               >

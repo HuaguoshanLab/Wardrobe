@@ -214,7 +214,6 @@ export function SelectionActions({
       </div>
       <Sheet
         title={title}
-        trigger={<button hidden type="button" />}
         finalFocus={() =>
           s.origin.current?.isConnected && !s.origin.current.disabled
             ? s.origin.current

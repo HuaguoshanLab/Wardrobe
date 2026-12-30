@@ -364,9 +364,7 @@ test('detail preview, editor, discard and deletion sheets remain usable', async 
   expect(writes).toEqual(['POST'])
   await page.getByRole('button', { name: '编辑单品信息' }).click()
   await page.getByRole('button', { name: '删除这件单品' }).click()
-  await expect(page.getByRole('dialog', { name: '删除单品' })).toContainText(
-    '历史穿搭及其图片仍会保留',
-  )
+  await expect(page.getByRole('dialog', { name: '删除单品' })).toContainText('保留历史穿搭和图片')
   await page.screenshot({
     path: testInfo.outputPath('delete.png'),
     fullPage: true,

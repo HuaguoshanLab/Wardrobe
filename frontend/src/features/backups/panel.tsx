@@ -1,5 +1,6 @@
+import { Archive } from 'lucide-react'
 import { StepProgress } from '../../components/ui/step-progress'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Sheet } from '../../components/ui/sheet'
 import { Button } from '../../components/ui/button'
@@ -61,19 +62,46 @@ export function BackupPanel() {
         : false,
   })
   const r = restore.data
+  const expires = r?.expires_at ? Date.parse(r.expires_at) : NaN
+  const [expiredId, setExpiredId] = useState<string>()
+  useEffect(() => {
+    if (r?.status !== 'ready' || !r.confirmation_token || !Number.isFinite(expires)) {
+      setConfirmOpen(false)
+      setConfirmed(false)
+      return
+    }
+    const delay = expires - Date.now()
+    // Browsers clamp longer timers to a few milliseconds.
+    if (delay > 2_147_483_647) return
+    const timer = setTimeout(
+      () => {
+        setExpiredId(r.restore_id)
+        setConfirmed(false)
+        setConfirmOpen(false)
+      },
+      Math.max(0, delay),
+    )
+    return () => clearTimeout(timer)
+  }, [expires, r?.restore_id, r?.status, r?.confirmation_token])
+  const expired =
+    r?.status === 'ready' &&
+    (!r.confirmation_token || !(expires > Date.now()) || r.restore_id === expiredId)
   return (
     <div className="backup-page">
-      {!confirmOpen && <OperationNotice operation={op} />}
+      {(!confirmOpen || expired) && <OperationNotice operation={op} />}
       <section className="panel backup-section">
         <h2>导出备份</h2>
-        <p className="muted">
-          把衣服、图片、偏好和穿搭记录一起保存到你的设备，不包含服务密钥。备份期间暂时不能修改衣橱或生成搭配。
-        </p>
+        <p className="muted">包含衣服、图片、偏好和穿搭记录，不含密钥。备份时暂停修改和生成。</p>
         <Button
           disabled={op.busy || (!!backupId && !terminal(backup.data?.status))}
           onClick={() => op.send('/backups', 'POST', {})}
         >
-          创建完整备份
+          <Archive size={17} aria-hidden="true" />
+          {op.sending
+            ? '正在提交…'
+            : backupId && !backup.error && !terminal(backup.data?.status)
+              ? '正在备份…'
+              : '创建完整备份'}
         </Button>
         {backup.error && (
           <div>
@@ -103,17 +131,21 @@ export function BackupPanel() {
       </section>
       <section className="panel backup-section">
         <h2>从备份恢复</h2>
-        <p className="muted">先检查备份内容，通过验证并确认后才覆盖当前数据。</p>
+        <p className="muted">验证通过并确认后才会覆盖数据。</p>
         <StepProgress
           label="恢复步骤"
           steps={['选择文件', '验证内容', '确认恢复']}
           current={
-            !r || ['invalid', 'expired'].includes(r.status) ? 0 : r.status === 'validating' ? 1 : 2
+            !r || expired || ['invalid', 'expired'].includes(r.status)
+              ? 0
+              : r.status === 'validating'
+                ? 1
+                : 2
           }
         />
         <RestoreUpload
+          key={restoreId}
           disabled={(!!r && ['validating', 'queued', 'running'].includes(r.status)) || op.busy}
-
           onUploaded={(id) => {
             localStorage.setItem(restoreKey, id)
             setRestoreId(id)
@@ -131,8 +163,8 @@ export function BackupPanel() {
         )}
         {r && (
           <div className="notice">
-            <h3>恢复：{statusNames[r.status]}</h3>
-            <p>{r.message}</p>
+            <h3>恢复：{expired ? '验证已失效' : statusNames[r.status]}</h3>
+            <p>{expired ? '请重新上传备份并验证。' : r.message}</p>
             {r.sha256 && (
               <details className="backup-technical">
                 <summary>文件校验信息</summary>
@@ -153,12 +185,9 @@ export function BackupPanel() {
                 </ul>
               </div>
             )}
-            {r.status === 'ready' && (
+            {r.status === 'ready' && !expired && (
               <>
-                <p>
-                  验证通过，可以检查覆盖范围后继续。确认有效期至{' '}
-                  {new Date(r.expires_at!).toLocaleString('zh-CN')}。
-                </p>
+                <p>验证通过，确认有效期至 {new Date(r.expires_at!).toLocaleString('zh-CN')}。</p>
                 <Button
                   disabled={op.busy}
                   onClick={() => {
@@ -170,15 +199,12 @@ export function BackupPanel() {
                 </Button>
                 <Sheet
                   title="确认覆盖当前数据？"
-                  trigger={<span hidden />}
                   open={confirmOpen}
                   onOpenChange={(open) => {
                     if (!op.sending) setConfirmOpen(open)
                   }}
                 >
-                  <p>
-                    此备份将替换当前衣橱、图片、偏好、历史、收藏和穿着记录，不是追加导入。切换前系统会保存当前恢复点。
-                  </p>
+                  <p>将覆盖衣橱、图片、偏好、历史、收藏和穿着记录。覆盖前会保存恢复点。</p>
                   <ul className="backup-summary">
                     {Object.entries(r.summary)
                       .filter(([name]) => name in summaryLabels)
@@ -206,8 +232,13 @@ export function BackupPanel() {
                       暂不恢复
                     </Button>
                     <Button
+                      className="button-danger"
                       disabled={op.busy || !confirmed}
                       onClick={() => {
+                        if (!(expires > Date.now())) {
+                          setExpiredId(r.restore_id)
+                          return
+                        }
                         op.send(`/restores/${r.restore_id}/apply`, 'POST', {
                           confirmation_token: r.confirmation_token,
                         })
@@ -219,11 +250,7 @@ export function BackupPanel() {
                 </Sheet>
               </>
             )}
-            {r.status === 'succeeded' && (
-              <p>
-                恢复完成，应用已清理旧缓存。可以返回衣橱查看恢复的数据，之前的任务不会自动运行。
-              </p>
-            )}
+            {r.status === 'succeeded' && <p>恢复完成。原有任务不会自动运行。</p>}
           </div>
         )}
       </section>

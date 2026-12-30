@@ -80,7 +80,7 @@ export function ManualWeatherFields({
             key={name}
             type="button"
             aria-pressed={condition.trim() === name}
-            onClick={() => onChange('condition', name)}
+            onClick={() => onChange('condition', condition.trim() === name ? '' : name)}
           >
             <Icon size={18} aria-hidden="true" />
             {name}

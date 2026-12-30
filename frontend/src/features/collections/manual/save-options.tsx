@@ -82,7 +82,7 @@ export function ManualSaveOptions({
             <strong>{unavailable.length} 件衣服当前暂不可用</strong>
             <p>{unavailable.map((i) => i.name).join('、')}</p>
             {d.mode === 'save' ? (
-              <p>请移除这些衣服，或先在衣橱恢复可穿。若是补记过去的穿着，可选“记录穿着”。</p>
+              <p>请移除或恢复可穿。补记时请选择“记录穿着”。</p>
             ) : (
               <label className="manual-confirm">
                 <input

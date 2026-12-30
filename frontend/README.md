@@ -107,7 +107,11 @@ IMPORT_ISOLATED_REGRESSION=1 E2E_BASE_URL=http://localhost:8100 npx playwright t
 
 恢复控制 ID 使用独立 localStorage 命名空间保留；业务草稿、待发操作和 Query 缓存仍在 data_epoch 变化时清除。恢复上传网络失败后需重选同一文件再重发原键，服务器校验内容哈希；刷新不会自动上传或应用恢复。
 
-## 当前版本 P6 隔离回归
+## 历史阶段的专项回归
+
+日常回归使用仓库根目录的 `make verify`。需要复现旧阶段时，P7.1 至 P7.9 保留原 Playwright 配置入口，共用[用例清单](e2e/p7-suite.ts)与[隔离检查](e2e/p7-preflight.ts)。各入口只接受对应的本机端口与 Fake 栈。
+
+### P6 隔离回归
 
 使用 [独立 Compose](../scripts/compose.regression.json)，按[回归记录](../docs/history/2026-10-27-p6-regression.md)启动并确认卷/网络隔离后，在本目录运行：
 

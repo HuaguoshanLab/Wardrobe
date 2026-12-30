@@ -102,9 +102,7 @@ test('feedback: actual wear, recovery, explicit preference and next generation, 
   await page.getByLabel('下次搭配参考').fill('参考穿后反馈，但本次降温请保暖')
   await page.getByRole('button', { name: '带到搭配条件' }).click()
   await page.getByRole('button', { name: '加入本次补充' }).click()
-  await expect(
-    page.getByText('穿后反馈已加入本次补充，可继续编辑。点击生成才会使用。'),
-  ).toBeVisible()
+  await expect(page.getByText('穿后反馈已加入本次补充，生成前可修改。')).toBeVisible()
   expect(generations).toBe(0)
   if (!(await page.getByLabel('天气来源').isVisible())) await page.getByText(/^天气与城市/).click()
   await page.getByLabel('天气来源').selectOption('manual')

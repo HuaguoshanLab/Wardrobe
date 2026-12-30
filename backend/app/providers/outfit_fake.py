@@ -1,8 +1,9 @@
-from itertools import product
+from collections.abc import Iterator
+from itertools import combinations, islice, product
 from uuid import UUID
 
-from app.domain.outfits import target_constraints
-from app.domain.rotation import score
+from app.domain.outfits import target_constraints, target_slots
+from app.domain.rotation import BODY_SLOTS, score
 from app.schemas.outfits import Intent, ModelOutfits, OutfitContext, Proposal, Suggestion
 
 
@@ -24,6 +25,39 @@ def fake_intent(context: OutfitContext, message: str) -> Intent:
     return Intent(scope="clarify", question="请明确要替换哪件单品，或选择“重搭未锁定部分”。")
 
 
+def _replacement(
+    context: OutfitContext, intent: Intent, groups: dict[str, list[UUID]], required: set[UUID]
+) -> list[UUID] | None:
+    slots = target_slots(context, intent)
+    if any(len(groups.get(slot, [])) < count for slot, count in slots.items()):
+        return None
+    mode, stats = context.requirements.rotation_mode, context.rotation
+    if stats and mode == "less_worn":
+        days = stats.garment_days
+        for slot in slots:
+            groups[slot].sort(key=lambda gid: days.get(str(gid), 0))
+    # Vary the body before accessories. After N different bodies, at most N
+    # recorded outfits can still be repeats. Never build the Cartesian product.
+    order = sorted(slots, key=lambda slot: slot in BODY_SLOTS)
+
+    def choices(index: int, ids: list[UUID]) -> Iterator[list[UUID]]:
+        if index == len(order):
+            yield ids
+            return
+        slot = order[index]
+        for picked in combinations(groups[slot], slots[slot]):
+            yield from choices(index + 1, [*ids, *picked])
+
+    limit = len(stats.combinations) + 1 if stats and mode == "avoid_recent" else 1
+    first = None
+    for ids in islice(choices(0, sorted(required)), limit):
+        if first is None:
+            first = ids
+        if limit == 1 or not score(ids, context, intent)[0]:
+            return ids
+    return first
+
+
 def fake_outfits(context: OutfitContext, intent: Intent | None) -> ModelOutfits:
     required, excluded = (
         target_constraints(context, intent) if intent else (set(context.locked_garment_ids), set())
@@ -35,11 +69,9 @@ def fake_outfits(context: OutfitContext, intent: Intent | None) -> ModelOutfits:
             groups.setdefault(str(c["category"]), []).append(gid)
     combinations: list[list[UUID]] = []
     if intent and intent.scope == "replace_items":
-        targets = [i for i in context.base_items if i.item_id in intent.target_item_ids]
-        choices = [groups.get(i.slot, []) for i in targets]
-        combinations = (
-            [list(required) + list(values) for values in product(*choices)] if all(choices) else []
-        )
+        replacement = _replacement(context, intent, groups, required)
+        if replacement:
+            combinations.append(replacement)
     else:
         occupied = {str(candidates[g]["category"]) for g in required if g in candidates}
         structures = (
@@ -69,23 +101,11 @@ def fake_outfits(context: OutfitContext, intent: Intent | None) -> ModelOutfits:
         outfits.append(
             Proposal(
                 garment_ids=ids,
-                reason="Fake 模拟搭配：按真实可用单品组合，用于验证流程，不代表真实 AI 审美判断。",
-                unmet_requirements=["Fake 模式未理解全部文字偏好，请人工核对。"],
-                suggestions=[
-                    Suggestion(
-                        category="shoes",
-                        description="未拥有建议：可考虑适合场合的鞋履，请自行确认。",
-                    )
-                ]
+                suggestions=[Suggestion(category="shoes")]
                 if not any(candidates[i]["category"] == "shoes" for i in ids)
                 else [],
             )
         )
         if len(outfits) == (1 if intent else 3):
             break
-    return ModelOutfits(
-        outfits=outfits,
-        message="已完成模拟搭配，请核对未知属性。"
-        if outfits
-        else "没有满足保持条件的替换项，请补充衣橱或调整范围。",
-    )
+    return ModelOutfits(outfits=outfits)

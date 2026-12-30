@@ -8,9 +8,52 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await page.emulateMedia({ reducedMotion })
     const audit = await mockAudit(page, revision(), true)
     const envelope = (data: unknown) => ({ data, request_id: id(99) })
+    const city =
+      reducedMotion === 'reduce'
+        ? null
+        : {
+            id: 'hangzhou',
+            name: '杭州',
+            adm1: '浙江省',
+            adm2: '杭州',
+            source: 'qweather',
+            latitude: 30.27,
+            longitude: 120.15,
+          }
     await page.route('**/api/v1/profile/location', (r) =>
-      r.fulfill({ json: envelope({ city: null, version: 1 }) }),
+      r.fulfill({ json: envelope({ city, version: 1 }) }),
     )
+    if (city) {
+      const now = new Date()
+      await page.route('**/api/v1/weather?*', (r) =>
+        r.fulfill({
+          json: envelope({
+            city,
+            errors: ['WEATHER_UNAVAILABLE'],
+            daily: null,
+            current: {
+              city,
+              kind: 'current',
+              source: 'qweather',
+              stale: false,
+              valid_for: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(
+                now,
+              ),
+              fetched_at: now.toISOString(),
+              observed_at: null,
+              expires_at: new Date(+now + 600000).toISOString(),
+              temperature_c: 0,
+              feels_like_c: null,
+              minimum_c: null,
+              maximum_c: null,
+              condition: '雪',
+              precipitation_mm: null,
+              attribution: [],
+            },
+          }),
+        }),
+      )
+    }
     const template = {
       id: id(71),
       name: '轻便通勤',
@@ -38,6 +81,8 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       await r.fulfill({ json: envelope(list ? [template] : template) })
     })
     await page.goto('/outfits/prepare')
+    if (city)
+      await expect(page.locator('.condition-weather summary').first()).toContainText('0℃ · 雪')
     await page.getByRole('button', { name: '条件模板', exact: true }).click()
     const row = page.getByRole('button', { name: '轻便通勤 查看与选用' })
     await row.click()
@@ -52,11 +97,27 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await row.click()
     await page.getByRole('button', { name: '确认替换当前条件' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    const notice = page.getByText('已选用“轻便通勤”，请核对天气后再生成。', { exact: true })
+    await expect(page.locator('.condition-weather')).toHaveJSProperty('open', !city)
+    const notice = page.getByText(
+      city ? '已选用“轻便通勤”。' : '已选用“轻便通勤”，请核对天气后再生成。',
+      { exact: true },
+    )
     await expect(notice).toBeFocused()
     await page.waitForTimeout(300) // Check after normal Sheet exit animation, not only during close.
     await expect(notice).toBeFocused()
     await expect(page.getByLabel('本次补充要求')).toHaveValue('保持轻便')
+    if (!city) {
+      await page.getByLabel('天气来源').selectOption('manual')
+      await page.getByLabel('手动温度（℃）').fill('0')
+      await page.getByLabel('天气现象').fill('雪')
+      await page.locator('.condition-weather > summary').click()
+      await page.getByRole('button', { name: '条件模板', exact: true }).click()
+      await row.click()
+      await page.getByRole('button', { name: '确认替换当前条件' }).click()
+      await expect(page.getByText('已选用“轻便通勤”。', { exact: true })).toBeVisible()
+      await expect(page.locator('.condition-weather')).toHaveJSProperty('open', false)
+      await expect(page.locator('.condition-weather > summary')).toContainText('0℃ · 雪')
+    }
     expect(audit.writes).toEqual([])
     expect(audit.errors).toEqual([])
     await page.screenshot({

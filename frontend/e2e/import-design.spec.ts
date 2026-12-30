@@ -123,12 +123,24 @@ test('多件确认始终可见提交栏，核对信息和提醒完整', async ({
     }),
   )
   await page.goto(`/imports/${id}`)
-  await page.getByRole('button', { name: '选择本页待确认' }).click()
-  await page.getByRole('button', { name: '确认选中（20）' }).click()
+  const bar = page.locator('.import-confirm-bar')
+  await page.getByRole('checkbox', { name: '选择第 1 行', exact: true }).check()
+  await expect(bar.getByRole('button', { name: '确认选中（1）' })).toBeEnabled()
+  await expect(bar.getByRole('button', { name: '取消选择' })).toBeInViewport()
+  if (info.project.name === 'mobile-chromium') {
+    const [select, confirm] = await bar
+      .locator('.button')
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON()))
+    expect(select.top).toBe(confirm.top)
+    expect(select.width).toBeCloseTo(confirm.width, 0)
+    expect(confirm.bottom).toBeLessThan((await page.locator('.sidebar').boundingBox())!.y)
+  }
+  await bar.getByRole('button', { name: '取消选择' }).click()
+  await page.getByRole('button', { name: '批量核对（20）' }).click()
   const dialog = page.getByRole('dialog', { name: '确认将 20 件加入衣橱？' })
   await expect(dialog.getByText('上装 · 可穿').first()).toBeVisible()
   await expect(dialog.getByText('子类：衬衫').first()).toBeVisible()
-  await dialog.getByText('识别提醒 · 1 项').first().click()
+  await dialog.getByText('识别说明').first().click()
   await expect(dialog.getByText('袖口细节请按实物核对').first()).toBeVisible()
   const button = dialog.getByRole('button', { name: '确认入库', exact: true })
   for (const size of [
@@ -146,5 +158,5 @@ test('多件确认始终可见提交栏，核对信息和提醒完整', async ({
   await page.screenshot({ path: info.outputPath('confirm-portrait.png') })
   await dialog.getByRole('button', { name: '继续核对' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '确认选中（20）' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '批量核对（20）' })).toBeEnabled()
 })

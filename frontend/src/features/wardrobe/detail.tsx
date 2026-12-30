@@ -162,7 +162,7 @@ function GarmentDetail({ id }: { id: string }) {
           const result = await query.refetch()
           if (result.data && !result.isError) {
             mutation.reset()
-            setNotice('已读取最新版本，请检查保留的修改后重新保存。')
+            setNotice('已保留修改，请核对后重新保存。')
           }
         }}
       >
@@ -232,7 +232,7 @@ function GarmentDetail({ id }: { id: string }) {
                     <GarmentImage src={item.image_url} alt={name} />
                     <h3>{name}</h3>
                   </div>
-                  <p>删除后不再用于新搭配，历史穿搭及其图片仍会保留。</p>
+                  <p>删除后不再参与搭配，保留历史穿搭和图片。</p>
                   {item.is_demo && <p>删除后不会再显示这件示例。</p>}
                   {remove.error && (
                     <p role="alert" className="error">
@@ -309,7 +309,6 @@ function GarmentDetail({ id }: { id: string }) {
             if (blocker.state === 'blocked') blocker.reset()
           }
         }}
-        trigger={<button type="button" hidden />}
       >
         <p>
           {saving

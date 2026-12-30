@@ -1,0 +1,67 @@
+.guidance-line,
+.more-details {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.guidance-line p {
+  margin: 0;
+}
+.guidance-line .guidance-attention {
+  color: var(--primary);
+  font-weight: 500;
+}
+.more-details {
+  border-top: 1px solid var(--border);
+}
+.more-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  color: var(--primary);
+  scroll-margin-block: 5rem 10rem;
+}
+.more-details > summary::-webkit-details-marker {
+  display: none;
+}
+.more-details > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 6px 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.more-details[open] > summary::after {
+  transform: rotate(225deg);
+  margin-block: 4px 0;
+}
+.more-details > div {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.more-details > div > p {
+  margin: 0;
+  white-space: pre-line;
+}
+.more-details ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.lookbook > .guidance-line {
+  padding: 8px 18px;
+}
+.record-detail > .guidance-line,
+.record-detail > .more-details {
+  margin-block: 14px;
+}

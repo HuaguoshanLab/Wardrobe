@@ -48,7 +48,7 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
   await page.getByRole('button', { name: '更多穿搭工具' }).click()
   await page.getByRole('link', { name: '参考图搭配' }).click()
   await page.getByLabel('选择参考图').setInputFiles('e2e/fixtures/shirt.png')
-  await page.getByRole('button', { name: '上传参考图', exact: true }).click()
+  await page.getByRole('button', { name: '仅保存图片', exact: true }).click()
   await expect(page).toHaveURL(/\/collections\/reference\/[\w-]+$/)
   const id = page.url().split('/').at(-1)!
   await page.reload()
@@ -56,10 +56,12 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
   expect(calls).toBe(0)
   await page.getByRole('button', { name: '分析参考图', exact: true }).click()
   await page.getByRole('button', { name: '确认分析', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '核对参考线索' })).toBeVisible({ timeout: 30000 })
-  await expect(page.getByRole('button', { name: '确认这些线索' })).toBeEnabled()
+  await expect(page.getByRole('heading', { name: '核对单品' })).toBeVisible({ timeout: 30000 })
+  await expect(page.getByRole('button', { name: '确认这些单品' })).toBeEnabled()
+  await page.locator('.ref-clue-summary').first().click()
   await page.getByRole('button', { name: '黑色', exact: true }).click()
   await page.reload()
+  await page.locator('.ref-clue-summary').first().click()
   await expect(page.getByRole('button', { name: '黑色', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -77,7 +79,7 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
     }
     return route.fulfill({ response })
   })
-  await page.getByRole('button', { name: '确认这些线索' }).click()
+  await page.getByRole('button', { name: '确认这些单品' }).click()
   await expect(page.getByRole('button', { name: '重发原操作' })).toBeVisible()
   await page.reload()
   expect(calls).toBe(1)
@@ -85,11 +87,11 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
   await expect(page.getByRole('button', { name: '生成近似搭配', exact: true })).toBeEnabled()
   expect(writes[0]).toBe(writes[1])
   await page.getByRole('button', { name: '生成近似搭配', exact: true }).click()
-  await expect(page.getByRole('link', { name: '查看、收藏或记录穿着' })).toBeVisible({
+  await expect(page.getByRole('link', { name: '查看搭配详情' })).toBeVisible({
     timeout: 30000,
   })
   await page.reload()
-  await expect(page.getByRole('link', { name: '查看、收藏或记录穿着' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '查看搭配详情' })).toBeVisible()
   expect(calls).toBe(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   await page.locator('.reference-results').scrollIntoViewIfNeeded()
@@ -108,6 +110,7 @@ test('reference: explicit analyze, editable clues, lost response, reload, genera
   await page.screenshot({ path: info.outputPath('reference-result.png'), fullPage: true })
   const reference = await get(`/references/${id}`)
   const revision = await get(`/outfit-revisions/${reference.revision_ids[0]}`)
+  await page.getByText('管理参考图').click()
   await page.getByRole('button', { name: '删除参考记录', exact: true }).click()
   await page.getByRole('button', { name: '确认删除参考记录', exact: true }).click()
   await expect(page).toHaveURL(/\/collections\/reference$/)

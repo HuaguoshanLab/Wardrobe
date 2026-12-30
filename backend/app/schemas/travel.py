@@ -7,8 +7,11 @@ from pydantic import Field, JsonValue, field_validator, model_validator
 
 from app.domain.taxonomy import TAXONOMY
 from app.schemas.common import Schema
+from app.schemas.guidance import Guidance, travel_guidance
 from app.schemas.outfits import ItemSnapshot
 from app.schemas.weather import City, ManualWeather
+
+MAX_DAY_ITEMS = 20
 
 
 class TravelDayInput(Schema):
@@ -82,7 +85,7 @@ class TravelWearResult(Schema):
 
 class ModelTravelDay(Schema):
     date: date
-    garment_ids: list[UUID] = Field(min_length=1, max_length=20)
+    garment_ids: list[UUID] = Field(min_length=1, max_length=MAX_DAY_ITEMS)
 
 
 class ModelTravel(Schema):
@@ -105,6 +108,12 @@ class TravelRevisionView(Schema):
     provider_mode: str
     warnings: list[str]
     created_at: datetime
+    guidance: Guidance | None = None
+
+    @model_validator(mode="after")
+    def describe(self) -> "TravelRevisionView":
+        self.guidance = travel_guidance(self)
+        return self
 
 
 class PackingItem(Schema):

@@ -34,7 +34,17 @@ def test_v1_v2_template_and_formula_boundaries():
     assert parse_excel(workbook(version=1))[0].attributes["category"] == "top"
     assert "condition" not in parse_excel(workbook(version=1))[0].attributes
     row = parse_excel(workbook({"price": "=1+2"}))[0]
-    assert any("公式" in e for e in row.errors)
+    assert row.errors == ["请将 R2 的购入金额（元）公式粘贴为值"]
+    assert "price" not in row.attributes
+
+
+def test_extra_column_reports_its_position_without_echoing_values():
+    book = load_workbook(io.BytesIO(template()))
+    book["garments"]["AA2"] = "个人资料"
+    stream = io.BytesIO()
+    book.save(stream)
+    row = parse_excel(stream.getvalue())[0]
+    assert row.errors == ["请移除模板外的 AA 列"]
 
 
 @pytest.mark.integration

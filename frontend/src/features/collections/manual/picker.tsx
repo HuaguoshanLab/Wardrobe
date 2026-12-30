@@ -1,3 +1,4 @@
+import { usePickerSearch } from '../../../lib/use-picker-search'
 import { useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -14,8 +15,7 @@ export function ManualPicker({
   items: Picked[]
   onChange: (items: Picked[]) => void
 }) {
-  const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
+  const { text, setText, search, submit } = usePickerSearch()
   const [category, setCategory] = useState('')
   const [selectedOnly, setSelectedOnly] = useState(false)
   const taxonomy = useQuery({ queryKey: ['taxonomies'], queryFn: getTaxonomy })
@@ -56,12 +56,14 @@ export function ManualPicker({
             className="manual-search"
             onSubmit={(e) => {
               e.preventDefault()
-              setSearch(text.trim())
+              submit()
             }}
           >
             <label>
               搜索衣服名称
               <input
+                type="search"
+                maxLength={100}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="输入名称找衣服"
@@ -93,7 +95,7 @@ export function ManualPicker({
       <p className="manual-picker-status" role="status" aria-atomic="true">
         {items.length === 20
           ? '已选满 20 件，取消一件后可继续选择。'
-          : `已选 ${items.length} / 20 件${selectedOnly ? ' · 点击可取消选择' : ' · 切换筛选会保留选择'}`}
+          : `已选 ${items.length} / 20 件`}
       </p>
       {!selectedOnly && query.isPending && <p role="status">正在读取衣橱…</p>}
       {!selectedOnly && query.error && (
@@ -104,11 +106,7 @@ export function ManualPicker({
       )}
       {(selectedOnly || query.data) && !garments.length && (
         <div className="manual-picker-empty">
-          <p>
-            {selectedOnly
-              ? '还没有选择衣服，先去衣橱看看。'
-              : '没有匹配的正式单品，可调整筛选或先录入衣服。'}
-          </p>
+          <p>{selectedOnly ? '还没选衣服' : '没有匹配的衣服'}</p>
           {selectedOnly ? (
             <Button variant="outline" onClick={() => setSelectedOnly(false)}>
               去选衣服
@@ -119,7 +117,6 @@ export function ManualPicker({
                 variant="outline"
                 onClick={() => {
                   setText('')
-                  setSearch('')
                   setCategory('')
                 }}
               >

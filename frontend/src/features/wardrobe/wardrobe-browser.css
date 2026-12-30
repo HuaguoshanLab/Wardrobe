@@ -141,9 +141,6 @@
 .wardrobe-results .garment-grid {
   gap: 14px;
 }
-.wardrobe-results .tag-panel {
-  margin-top: 20px;
-}
 .wardrobe-extra-filters {
   display: grid;
   gap: 16px;
@@ -215,10 +212,6 @@
   }
   .wardrobe-results .planned h2 {
     font-size: 18px;
-  }
-  .wardrobe-results .tag-panel {
-    padding: 12px;
-    font-size: 13px;
   }
   .wardrobe-results .actions {
     flex-wrap: wrap;

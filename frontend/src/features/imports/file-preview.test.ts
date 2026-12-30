@@ -6,7 +6,7 @@ it('keeps valid selections and reports individual invalid files while appending 
   const next = new File(['two'], 'two.heic', { lastModified: 2 })
   const result = selectFiles([first], [first, next, new File(['x'], 'bad.txt')], 'photos')
   expect(result.files).toEqual([first, next])
-  expect(result.errors).toEqual(['bad.txt：格式不支持'])
+  expect(result.errors).toEqual(['one.png：已跳过重复文件', 'bad.txt：格式不支持'])
 })
 it('rejects per-file and count limits without clearing earlier photos', () => {
   const files = Array.from({ length: 20 }, (_, i) => new File(['x'], `${i}.jpg`))
@@ -33,4 +33,10 @@ it('distinguishes tiny files from empty files in upload previews', () => {
   expect(fileSize(512)).toBe('512 B')
   expect(fileSize(3140)).toBe('3.1 KB')
   expect(fileSize(1024 ** 2)).toBe('1.0 MB')
+})
+
+it('rejecting a replacement or cancelling selection keeps the selected Excel file', () => {
+  const existing = new File(['a'], '衣橱.xlsx')
+  expect(selectFiles([existing], [], 'excel').files).toEqual([existing])
+  expect(selectFiles([existing], [new File(['b'], '错误.txt')], 'excel').files).toEqual([existing])
 })

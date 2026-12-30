@@ -211,7 +211,8 @@
 }
 .feedback-preview > button,
 .feedback-preference > button {
-  margin-top: 8px;
+  width: 100%;
+  margin-top: 10px;
 }
 .feedback-use-hint {
   color: var(--muted);
@@ -241,7 +242,17 @@
   scroll-margin-block: 90px 110px;
 }
 .feedback-delete {
-  margin-top: 16px;
+  margin: 16px 0 8px;
+  text-align: center;
+}
+.feedback-delete > .button {
+  min-height: 44px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 500;
+}
+.feedback-delete + .muted {
+  text-align: center;
 }
 @media (min-width: 1100px) {
   .feedback-workspace {
@@ -249,6 +260,11 @@
   }
 }
 @media (max-width: 420px) {
+  .feedback-save {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
   .feedback-form.panel,
   .feedback-transfer.panel {
     padding: 16px;

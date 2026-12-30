@@ -35,7 +35,10 @@ test('settings preferences protect edits and city returns to conditions without 
   await page.screenshot({ path: info.outputPath('settings.png'), fullPage: true })
   await page.getByRole('link', { name: '穿衣偏好', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存偏好', exact: true })).toBeDisabled()
+  const saveBar = page.locator('.settings-save-bar')
+  await expect(saveBar).toHaveCSS('position', 'static')
   await page.getByLabel('偏好补充').fill('本次未保存的输入')
+  await expect(saveBar).toHaveCSS('position', 'sticky')
   await page.getByRole('link', { name: '返回设置' }).click()
   await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toBeVisible()
   await page.getByRole('button', { name: '继续编辑' }).click()
@@ -69,6 +72,20 @@ test('settings subpages fit mobile and service loading never claims unconfigured
 }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
+  let mode = 'fake'
+  await page.route('**/api/v1/capabilities', (route) =>
+    route.fulfill({
+      json: envelope({
+        provider_mode: mode,
+        model: 'configured',
+        recognition: 'configured',
+        weather: 'configured',
+        cutout: 'enabled',
+        maintenance: false,
+        data_epoch: id,
+      }),
+    }),
+  )
   for (const path of ['preferences', 'location', 'backups', 'services']) {
     await page.goto(`/settings/${path}`)
     await expect(page.locator('main h1')).toBeVisible()
@@ -81,6 +98,10 @@ test('settings subpages fit mobile and service loading never claims unconfigured
     }
     await page.screenshot({ path: info.outputPath(`${path}-page.png`), fullPage: true })
   }
+  mode = 'qwen'
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '图片去背景' })).toBeVisible()
+  await expect(page.getByText('高级工具 · 环境诊断')).toHaveCount(0)
   await page.route('**/api/v1/capabilities', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 600))
     await route.fulfill({

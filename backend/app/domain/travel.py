@@ -5,10 +5,67 @@ from collections import Counter
 from pydantic import JsonValue
 
 from app.core.errors import AppError
-from app.schemas.travel import ModelTravel, TravelInput
+from app.schemas.travel import MAX_DAY_ITEMS, ModelTravel, TravelInput
 
 # Shoes, bags, outerwear and accessories may be reused even when base clothing may not.
 BASE_CATEGORIES = {"top", "bottom", "dress"}
+DAY_OPTIONS = (("top", "bottom", "shoes"), ("dress", "shoes"))
+
+
+def _complete(categories: set[str]) -> bool:
+    return any(categories.issuperset(option) for option in DAY_OPTIONS)
+
+
+def check_inventory(
+    payload: TravelInput,
+    candidates: dict[str, dict[str, JsonValue]],
+    preserved: dict[str, list[str]],
+) -> None:
+    """Reject only trips that cannot satisfy the existing hard rules."""
+    reserved: set[str] = set()
+    for ids in preserved.values():
+        if not set(ids) <= candidates.keys() or not _complete(
+            {str(candidates[gid]["category"]) for gid in ids}
+        ):
+            raise AppError(
+                "CONSTRAINT_CONFLICT", "其他日期的单品已变化，请恢复单品或重新生成整段行程"
+            )
+        reserved.update(ids)
+    if not candidates:
+        raise AppError("INSUFFICIENT_WARDROBE", "没有可用衣服，请先录入衣橱")
+    counts = Counter(str(item["category"]) for item in candidates.values())
+    if not counts["shoes"]:
+        raise AppError("INSUFFICIENT_WARDROBE", "还缺一双可穿的鞋")
+    if not counts["dress"] and not (counts["top"] and counts["bottom"]):
+        missing = "下装" if counts["top"] else "上装" if counts["bottom"] else "上下装"
+        raise AppError("INSUFFICIENT_WARDROBE", f"还缺可穿的{missing}或连衣裙")
+    remaining = len(payload.days) - len(preserved)
+    if not payload.allow_repeat:
+        # One dress or one pair of separates covers one day. Footwear can be reused.
+        for gid in reserved:
+            category = str(candidates[gid]["category"])
+            if category in BASE_CATEGORIES:
+                counts[category] -= 1
+        capacity = counts["dress"] + min(counts["top"], counts["bottom"])
+        if capacity < remaining:
+            raise AppError(
+                "TRAVEL_REPEAT_LIMIT",
+                f"还需安排 {remaining} 天，不重复穿只够 {capacity} 天",
+            )
+    if remaining == 1:
+        # All outstanding must-bring items have to fit on this one editable day.
+        required = set(map(str, payload.required_garment_ids)) - reserved
+        covered = {str(candidates[gid]["category"]) for gid in required}
+        extra = min(
+            len(set(option) - covered)
+            for option in DAY_OPTIONS
+            if all(counts[category] for category in option)
+        )
+        if len(required) + extra > MAX_DAY_ITEMS:
+            raise AppError(
+                "CONSTRAINT_CONFLICT",
+                f"加上每天必需的衣物会超过 {MAX_DAY_ITEMS} 件，请减少必带单品",
+            )
 
 
 def validate_plan(
@@ -26,11 +83,7 @@ def validate_plan(
             raise AppError("INVALID_MODEL_OUTPUT", "方案包含重复或无效单品")
         if str(day.date) in preserved and ids != preserved[str(day.date)]:
             raise AppError("INVALID_MODEL_OUTPUT", "调整不能改变其他日期的单品")
-        categories = {candidates[gid]["category"] for gid in ids}
-        if (
-            not ("dress" in categories or {"top", "bottom"} <= categories)
-            or "shoes" not in categories
-        ):
+        if not _complete({str(candidates[gid]["category"]) for gid in ids}):
             raise AppError(
                 "INVALID_MODEL_OUTPUT", "每天需要上装加下装或裙装，以及鞋；衣橱不足时无法完成行程"
             )

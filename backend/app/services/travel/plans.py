@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.errors import AppError
 from app.db.models import Job, utcnow
@@ -33,16 +33,23 @@ def require(db: Session, plan_id: UUID, lock: bool = False) -> TravelPlan:
     return row
 
 
-def check(row: TravelPlan, version: int, db: Session, *, idle: bool = True) -> None:
+def check(row: TravelPlan, version: int, db: Session, *, idle: bool = True) -> Job | None:
     if row.version != version:
         raise AppError("VERSION_CONFLICT", "计划已变化，请保留输入并读取最新版本")
-    job = db.get(Job, row.current_job_id) if row.current_job_id else None
-    if idle and job and job.status not in TERMINAL:
+    if not idle or not row.current_job_id:
+        return None
+    job = db.get(Job, row.current_job_id, options=[load_only(Job.status, Job.error)])
+    if job and job.status not in TERMINAL:
         raise AppError("TRAVEL_BUSY", "计划正在生成，请等待完成或取消任务")
+    return job
 
 
 def view(db: Session, row: TravelPlan) -> TravelView:
     saved = db.get(TravelRevision, row.current_revision_id) if row.current_revision_id else None
+    return _view(row, saved)
+
+
+def _view(row: TravelPlan, saved: TravelRevision | None) -> TravelView:
     revision = TravelRevisionView.model_validate(saved) if saved else None
     packing: dict[UUID, PackingItem] = {}
     if revision:
@@ -72,14 +79,19 @@ def view(db: Session, row: TravelPlan) -> TravelView:
 
 def listing(offset: int = 0) -> list[TravelView]:
     with session_factory()() as db:
-        rows = db.scalars(
-            select(TravelPlan)
+        rows = db.execute(
+            select(TravelPlan, TravelRevision)
+            .outerjoin(
+                TravelRevision,
+                (TravelRevision.id == TravelPlan.current_revision_id)
+                & (TravelRevision.plan_id == TravelPlan.id),
+            )
             .where(TravelPlan.owner_id == owner_id(db), TravelPlan.deleted_at.is_(None))
             .order_by(TravelPlan.created_at.desc(), TravelPlan.id)
             .offset(offset)
             .limit(20)
         )
-        return [view(db, row) for row in rows]
+        return [_view(row, saved) for row, saved in rows]
 
 
 def get(plan_id: UUID) -> TravelView:
@@ -117,10 +129,20 @@ def mutate(
         if old:
             return TravelView.model_validate(old.response)
         row = require(db, plan_id, True)
-        check(row, payload.expected_version, db, idle=action != "pack")
+        previous = check(row, payload.expected_version, db, idle=action != "pack")
         if isinstance(payload, TravelUpdate):
             check_city(db, payload)
-            row.draft = payload.model_dump(mode="json", exclude={"expected_version"})
+            draft = payload.model_dump(mode="json", exclude={"expected_version"})
+            if (
+                draft != row.draft
+                and previous
+                and previous.status == "failed"
+                and previous.error
+                and previous.error.get("code") in ("TRAVEL_REPEAT_LIMIT", "INSUFFICIENT_WARDROBE")
+            ):
+                # The failed check describes the old draft. Keep the job itself for the audit.
+                row.current_job_id = None
+            row.draft = draft
         elif isinstance(payload, TravelPack):
             ids = {str(i.garment_id) for i in view(db, row).packing}
             gid = str(payload.garment_id)

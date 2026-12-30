@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sql_capture import capture_sql
 from sqlalchemy import delete, select
 
 from app.core.errors import AppError
@@ -21,6 +22,26 @@ pytestmark = pytest.mark.integration
 
 def create(**kwargs: object) -> JobView:
     return create_job(DiagnosticInput.model_validate({"delay_seconds": 0, **kwargs}), str(uuid4()))
+
+
+def test_worker_reads_dispatch_data_once_before_import(clean_db, monkeypatch):
+    job = create()
+    with session_factory().begin() as db:
+        db.get(Job, job.id).kind = "import_photos"
+    item = claim()
+    assert item and item[0] == job.id
+    dispatched = []
+
+    def execute(job_id, token):
+        dispatched.append((job_id, token, len(statements)))
+        return {"import_batch_id": str(uuid4()), "row_counts": {}, "failed_steps": 0}
+
+    monkeypatch.setattr("app.jobs.worker.execute_import", execute)
+    monkeypatch.setattr("app.jobs.telemetry.runtime.client", lambda: None)
+    with capture_sql() as statements:
+        run_job(*item)
+    assert dispatched == [(*item, 1)]
+    assert read_job(job.id).status == "succeeded"
 
 
 def test_concurrent_idempotency_and_content_conflict(clean_db: None) -> None:

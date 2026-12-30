@@ -15,12 +15,13 @@ from app.db.outfits import ModelCall
 from app.db.session import session_factory
 from app.db.travel import TravelRevision
 from app.db.wardrobe import Garment, Tag
-from app.domain.travel import validate_plan
+from app.domain.travel import check_inventory, validate_plan
 from app.jobs.queue import check_lease
 from app.providers import travel as provider
 from app.schemas.travel import ModelTravel, TravelDay, TravelInput, TravelResult
 from app.services.garment_state import eligible
 from app.services.jobs import append_event, get_job
+from app.services.model_calls import check_pending_calls, saved_response
 from app.services.outfits.snapshots import snapshot
 from app.services.travel.plans import require, view
 from app.services.travel.weather import forecasts
@@ -33,15 +34,18 @@ def run(job_id: UUID, token: UUID) -> None:
             return
         check_lease(job, token)
         data = dict(job.input_snapshot)
-    payload = TravelInput.model_validate(data["request"])
-    candidates = cast(dict[str, dict[str, JsonValue]], data["candidates"])
-    saved_days = cast(dict[str, dict[str, JsonValue]], data["preserved"])
-    preserved = {
-        day: [str(i["garment_id"]) for i in cast(list[dict[str, JsonValue]], value["items"])]
-        for day, value in saved_days.items()
-    }
-    if not candidates:
-        raise AppError("INSUFFICIENT_WARDROBE", "没有可用衣服，请先录入衣橱")
+        payload = TravelInput.model_validate(data["request"])
+        candidates = cast(dict[str, dict[str, JsonValue]], data["candidates"])
+        saved_days = cast(dict[str, dict[str, JsonValue]], data["preserved"])
+        preserved = {
+            day: [str(i["garment_id"]) for i in cast(list[dict[str, JsonValue]], value["items"])]
+            for day, value in saved_days.items()
+        }
+        try:
+            check_inventory(payload, candidates, preserved)
+        except AppError:
+            check_pending_calls(db, job_id)
+            raise
     if "weather" not in data:
         weather = forecasts(payload)
         with session_factory().begin() as db:
@@ -53,7 +57,7 @@ def run(job_id: UUID, token: UUID) -> None:
         "request": data["request"],
         "candidates": data["candidates"],
         "preferences": data["preferences"],
-        "preserved": {k: [i for i in v] for k, v in preserved.items()},
+        "preserved": cast(JsonValue, preserved),
         "weather": data["weather"],
         "adjust_date": data["adjust_date"],
         "message": data["message"],
@@ -90,13 +94,9 @@ def call(
     with session_factory().begin() as db:
         job = get_job(db, job_id, lock=True)
         check_lease(job, token)
-        old = db.get(ModelCall, (job_id, "travel", attempt))
-        if old:
-            if old.response is not None:
-                return old.response
-            if old.state == "invalid":
-                raise AppError("INVALID_MODEL_OUTPUT", "模型返回无效JSON")
-            raise AppError("CALL_RESULT_UNKNOWN", "已发送调用结果未知，不自动重发")
+        old = saved_response(db, job_id, "travel", attempt)
+        if old is not None:
+            return old
         settings = get_settings()
         if (
             data["prompt_version"] != provider.PROMPT_VERSION
@@ -173,7 +173,9 @@ def publish(
             if key in saved_days:
                 days.append(saved_days[key])
                 continue
-            evidence = ["单品未记录的场合、风格和适温能力仍未知，请自行核对。"]
+            evidence = []
+            if any(not garments[gid].attributes.get("warmth") for gid in day.garment_ids):
+                evidence.append("部分单品保暖程度未知，出门前留意气温。")
             if weather[key]["source"] == "unknown":
                 evidence.insert(0, "这一天的天气未知，请出发前补充核对。")
             days.append(

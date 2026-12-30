@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { getWeather, type City } from './api'
 
 export function WeatherSummary({ city }: { city: City | null }) {
@@ -10,22 +10,29 @@ export function WeatherSummary({ city }: { city: City | null }) {
     staleTime: 60000,
     refetchInterval: 60000,
   })
-  const reading = query.data?.current
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
-  const valid =
-    reading &&
-    !reading.stale &&
-    Date.parse(reading.expires_at) > Date.now() &&
-    reading.valid_for === day
+  const reading = validCurrent(query.data, city?.id)
   if (!city?.id) return <span>{city?.name || '未设城市'} · 请填天气</span>
   if (query.isPending) return <span>{city.name} · 正在查询</span>
-  if (!valid || query.isError || query.data?.errors.length)
-    return <span>{city.name} · 请核对天气</span>
+  if (!reading || query.isError) return <span>{city.name} · 请核对天气</span>
   return (
     <span>
-      {city.name} ·{' '}
-      {reading.temperature_c === null ? '温度未知' : `${Math.round(reading.temperature_c)}℃`} ·{' '}
+      {city.name} · {reading.temperature_c !== null && Math.round(reading.temperature_c) + '℃ · '}
       {reading.condition}
     </span>
   )
+}
+
+type Weather = Awaited<ReturnType<typeof getWeather>>
+
+// Daily forecast failures do not invalidate a fresh observation for today's outfit.
+export function validCurrent(data: Weather | undefined, cityId: string | null | undefined) {
+  const reading = data?.current
+  if (!cityId || !reading || reading.city.id !== cityId || reading.stale) return null
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  return reading.valid_for === day && Date.parse(reading.expires_at) > Date.now() ? reading : null
+}
+
+export function cachedCurrent(client: QueryClient, city: City | null) {
+  const query = client.getQueryState<Weather>(['weather', city?.id])
+  return query?.status === 'success' && validCurrent(query.data, city?.id)
 }

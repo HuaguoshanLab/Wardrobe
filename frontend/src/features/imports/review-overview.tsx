@@ -33,12 +33,11 @@ export function ReviewOverview({
         <strong>
           {batch.source === 'photos' ? '照片' : 'Excel'}导入 <span>· {batch.rows.length} 件</span>
         </strong>
-        <p>先看图片与品类，再确认入库。其他资料可以以后补。</p>
       </div>
       {processing && (
         <section className="import-processing" aria-label="本批处理进度">
           <strong role="status">正在处理图片与属性</strong>
-          <p>已就绪的单品可以先核对。刷新不会重复识别。</p>
+          <p>可先核对已处理的单品。</p>
           {batch.rows.length > 0 && (
             <dl>
               {steps.map(([key, label]) => {

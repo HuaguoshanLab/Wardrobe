@@ -8,11 +8,12 @@ from pydantic import ValidationError
 
 from app.core.errors import AppError
 from app.db.session import session_factory
-from app.domain.outfits import target_constraints, validate_proposals
+from app.domain.outfits import can_replace, target_constraints, validate_proposals
 from app.jobs.queue import check_lease
 from app.observability.runtime import current, observation, step
 from app.schemas.outfits import Intent, ModelOutfits, OutfitContext
 from app.services.jobs import get_job
+from app.services.model_calls import check_pending_calls
 from app.services.outfits.calls import model_call
 from app.services.outfits.commit import commit_result
 from app.services.outfits.context import prepare_context
@@ -62,17 +63,24 @@ def generate(state: OutfitState) -> dict[str, str]:
             required, _ = target_constraints(context, intent)
             if not required <= {UUID(str(c["id"])) for c in context.candidates}:
                 raise AppError("CONSTRAINT_CONFLICT", "需要保持的衣服已不可用，请调整目标范围")
-    if intent and intent.scope == "clarify":
-        output = ModelOutfits(message=intent.question or "请明确调整目标")
-    elif not context.candidates:
-        output = ModelOutfits(message="衣橱没有真实可用单品，请先上传衣服；示例不参与搭配。")
+    if (
+        not context.candidates
+        or (intent and intent.scope == "clarify")
+        or (intent and intent.scope == "replace_items" and not can_replace(context, intent))
+    ):
+        output = ModelOutfits(outfits=[])
     else:
         correction = ""
         for attempt in range(2):
             try:
                 raw = model_call(job_id, token, "outfits", attempt, context, intent, correction)
                 with observation("outfit.validate", fields={"attempt": attempt}):
-                    output = validate_proposals(ModelOutfits.model_validate(raw), context, intent)
+                    choices = (
+                        ModelOutfits.model_validate(raw)
+                        if intent
+                        else ModelOutfits.from_response(raw)
+                    )
+                    output = validate_proposals(choices, context, intent)
                 break
             except (ValidationError, AppError) as exc:
                 if isinstance(exc, AppError) and exc.code != "INVALID_MODEL_OUTPUT":
@@ -89,8 +97,10 @@ def generate(state: OutfitState) -> dict[str, str]:
     with session_factory().begin() as db:
         job = get_job(db, job_id, lock=True)
         check_lease(job, token)
+        if not output.outfits:
+            check_pending_calls(db, job_id)
         job.provider_response = {
-            "output": output.model_dump(mode="json"),
+            "output": output.model_dump(mode="json", exclude_unset=True),
             "intent": intent.model_dump(mode="json") if intent else None,
         }
     return {}

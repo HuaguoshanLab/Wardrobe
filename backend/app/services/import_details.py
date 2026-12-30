@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,15 +22,17 @@ def profile(draft: ImportDraft) -> LifecycleProfile:
     return LifecycleProfile.model_validate(draft.model_dump(include=fields))
 
 
-def subtype_errors(db: Session, draft: ImportDraft) -> list[str]:
-    if not draft.subtype_name:
-        return []
-    row = db.scalar(
-        select(GarmentSubtype).where(
-            GarmentSubtype.category == draft.category, GarmentSubtype.name == draft.subtype_name
+def inactive_subtypes(db: Session, drafts: list[ImportDraft]) -> set[tuple[str, str]]:
+    keys = {(d.category, d.subtype_name) for d in drafts if d.category and d.subtype_name}
+    if not keys:
+        return set()
+    rows = db.execute(
+        select(GarmentSubtype.category, GarmentSubtype.name).where(
+            tuple_(GarmentSubtype.category, GarmentSubtype.name).in_(keys),
+            GarmentSubtype.active.is_(False),
         )
     )
-    return ["子类已停用，请清空或选择启用的子类"] if row and not row.active else []
+    return {(category, name) for category, name in rows}
 
 
 def resolve_subtype(db: Session, draft: ImportDraft) -> UUID | None:

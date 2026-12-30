@@ -8,6 +8,7 @@ import { BackupPanel } from './panel'
 
 const rid = '00000000-0000-4000-8000-000000000051'
 const envelope = (data: unknown) => ({ data, request_id: '00000000-0000-4000-8000-000000000001' })
+let expires = '2099-01-01T00:00:00Z'
 let posts: { body: string; key: string | null }[] = []
 const server = setupServer(
   http.get('/api/v1/restores/:id', () =>
@@ -18,7 +19,7 @@ const server = setupServer(
         message: '验证通过',
         sha256: 'abc',
         confirmation_token: 'confirmation-token-1234',
-        expires_at: '2099-01-01T00:00:00Z',
+        expires_at: expires,
         target_data_epoch: rid,
         summary: { garments: 3 },
         job_id: null,
@@ -29,6 +30,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   server.resetHandlers()
+  expires = '2099-01-01T00:00:00Z'
   posts = []
   localStorage.clear()
 })
@@ -73,4 +75,13 @@ it('requires explicit confirmation and preserves the exact apply request after a
   await user.click(screen.getByRole('button', { name: '重发同一操作' }))
   await waitFor(() => expect(posts).toHaveLength(2))
   expect(posts[0]).toEqual(posts[1])
+})
+
+it('验证过期后只允许重新上传，不再提供覆盖确认', async () => {
+  localStorage.setItem('wardrobe-control.restore', rid)
+  expires = '2000-01-01T00:00:00Z'
+  mount()
+  await screen.findByText('请重新上传备份并验证。')
+  expect(screen.queryByRole('button', { name: '检查并恢复' })).toBeNull()
+  expect(screen.getByLabelText('备份文件')).toBeEnabled()
 })

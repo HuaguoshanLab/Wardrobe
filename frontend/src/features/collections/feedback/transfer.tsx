@@ -16,8 +16,8 @@ export function FeedbackTransfer({ text, disabled }: { text: string; disabled: b
   return (
     <aside className="panel feedback-transfer">
       <h2>让反馈帮到下一次</h2>
-      <p className="muted">保存反馈只是记下感受。你可以再选择它的用途。</p>
-      {disabled && <p className="feedback-use-hint">先保存这次反馈，再使用以下功能。</p>}
+
+      {disabled && <p className="feedback-use-hint">保存反馈后可用。</p>}
       <div className="feedback-purpose-list">
         <Button
           variant="outline"
@@ -60,9 +60,7 @@ export function FeedbackTransfer({ text, disabled }: { text: string; disabled: b
         {draft && (
           <>
             <h3>核对下次搭配参考</h3>
-            {draft.source !== text && (
-              <p className="form-hint">反馈已修改；这里保留之前的参考文字，请核对后使用。</p>
-            )}
+            {draft.source !== text && <p className="form-hint">反馈已更新，请核对原有参考文字。</p>}
             <label>
               下次搭配参考
               <textarea
@@ -93,9 +91,7 @@ export function FeedbackTransfer({ text, disabled }: { text: string; disabled: b
       >
         {preferenceText !== null && (
           <>
-            {preferenceText !== text && (
-              <p className="form-hint">反馈已修改；这里保留之前的偏好文字，请核对后保存。</p>
-            )}
+            {preferenceText !== text && <p className="form-hint">反馈已更新，请核对原有偏好。</p>}
             <FeedbackPreference text={preferenceText} blocked={disabled} />
           </>
         )}

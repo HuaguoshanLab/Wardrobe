@@ -146,7 +146,6 @@ export function DetailChangeSheet({
   return (
     <Sheet
       title={draft ? lifecycleNames[draft.action] : '单品状态'}
-      trigger={<button hidden type="button" />}
       open={!!draft || !!status || !!trigger}
       onOpenChange={(open) => {
         if (!open && !op.sending && !editor.op.sending) onClose()

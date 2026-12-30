@@ -87,7 +87,7 @@ export function TemplateEditor({
         <h3 tabIndex={-1} data-template-heading>
           {value.id ? '编辑模板' : '另存为模板'}
         </h3>
-        <p className="form-hint">草稿自动保留在本浏览器；点击保存才更新模板。</p>
+        <p className="form-hint">草稿自动保存在本浏览器。</p>
       </header>
       <fieldset className="plain-fieldset" disabled={busy || reading}>
         <label>
@@ -105,7 +105,7 @@ export function TemplateEditor({
           <div role="alert" className="notice">
             <p>
               {value.unsupported
-                ? '此模板的旧字段无法直接编辑。可明确改用下方当前条件并保存修正。'
+                ? '旧模板无法直接编辑，可改用当前条件。'
                 : '存在失效标签或不支持的取值，请移除后保存。'}
             </p>
             <Button
@@ -129,9 +129,7 @@ export function TemplateEditor({
           taxonomy={taxonomy}
           tags={tags}
         />
-        <p className="form-hint">
-          仅保存以上五类条件，不包含城市、天气、日期、季节和锁定。草稿保留在本浏览器。
-        </p>
+        <p className="form-hint">只保存以上条件，不含城市、天气、日期、季节和锁定。</p>
         {value.id && (
           <Button
             ref={readButton}
@@ -170,7 +168,7 @@ export function TemplateEditor({
           <h4 ref={comparison} tabIndex={-1}>
             核对其他地方保存的修改
           </h4>
-          <p>你的编辑保持在上方。继续保存会覆盖下面的最新内容。</p>
+          <p>保存将覆盖下方的最新内容。</p>
           <p className="template-latest-name">最新名称：{latest.name}</p>
           {fieldsSchema.safeParse(latest.conditions).success ? (
             <FieldsPreview
@@ -186,7 +184,7 @@ export function TemplateEditor({
               {issue}
             </p>
           ))}
-          <div className="template-management">
+          <div className="template-management action-grid">
             <Button
               type="button"
               variant="outline"
@@ -228,7 +226,7 @@ export function TemplateEditor({
                   ? '填写名称后即可保存。'
                   : '仅保存模板，本次搭配条件保持。'}
           </p>
-          <div className="template-action-buttons">
+          <div className="template-action-buttons action-grid">
             <Button
               type="button"
               variant="outline"

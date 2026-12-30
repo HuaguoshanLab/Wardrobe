@@ -219,7 +219,7 @@ test('翻页选满二十件仍可取消，恢复可穿前校验，返回不提�
   await button(page, '多选').click()
   await pick(page, '白衬衫').check()
   await button(page, '洗好了').click()
-  await expect(page.getByText('所选衣服都没有标为待洗，请重新选择。')).toBeVisible()
+  await expect(page.getByText('未选中待洗衣服，请重选。')).toBeVisible()
   await button(page, '重新选择').click()
   await expect(button(page, '洗好了')).toBeFocused()
   await button(page, '加载更多').click()

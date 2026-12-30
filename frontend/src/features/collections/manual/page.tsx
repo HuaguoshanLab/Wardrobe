@@ -1,3 +1,4 @@
+import { Save } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { Button } from '../../../components/ui/button'
@@ -53,7 +54,7 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
     : m.pending
       ? '请先确认上次保存的结果'
       : !d.items.length
-        ? '先选至少一件衣服'
+        ? '请至少选一件衣服'
         : invalid
           ? '请处理失效的单品'
           : d.mode === 'save' && unavailable.length
@@ -94,7 +95,7 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
               </Button>
             </div>
           )}
-          {parent && <p className="notice">本次保存为新搭配，原收藏和穿着记录保持不变。</p>}
+          {parent && <p className="notice">另存为新搭配，原收藏和穿着记录不变。</p>}
           {!m.ready && <p role="status">正在读取原搭配…</p>}
           {m.error && (
             <div className="manual-recovery" role="alert">
@@ -162,8 +163,8 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
                 </strong>
                 <p>
                   {m.canCorrect
-                    ? '读取最新衣服信息后继续修改，已选衣服、日期和备注会保留。'
-                    : '原操作已保留。请重试确认结果，不会重复记录；刷新不会自动提交。'}
+                    ? '更新后保留已选衣服、日期和备注。'
+                    : '重试不会重复记录，刷新不会自动提交。'}
                 </p>
                 <div className="actions">
                   <Button disabled={m.sending || m.refreshing} onClick={m.resend}>
@@ -183,7 +184,7 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
             )}
             <div className="manual-submit-bar">
               <div>
-                <strong>{d.items.length ? `${d.items.length} 件单品` : '还未选择衣服'}</strong>
+                {d.items.length > 0 && <strong>{d.items.length} 件单品</strong>}
                 <small id="manual-submit-help">{hint}</small>
               </div>
               <Button
@@ -191,17 +192,12 @@ function ManualEditor({ parent, date }: { parent: string; date: string }) {
                 aria-describedby="manual-submit-help"
                 disabled={!allowed || m.busy || !m.ready}
               >
+                <Save size={17} aria-hidden="true" />
                 {m.sending ? '正在保存…' : d.mode === 'wear' ? '确认记录穿着' : '保存手动搭配'}
               </Button>
             </div>
           </form>
-          <Sheet
-            title="选择衣服"
-            trigger={<span hidden />}
-            open={picker}
-            onOpenChange={setPicker}
-            finalFocus={pickerButton}
-          >
+          <Sheet title="选择衣服" open={picker} onOpenChange={setPicker} finalFocus={pickerButton}>
             <ManualPicker
               items={d.items}
               onChange={(items) => setDraft((v) => ({ ...v, items, acknowledged: false }))}

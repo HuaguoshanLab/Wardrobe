@@ -8,6 +8,7 @@ afterAll(() => server.close())
 import {
   consecutive,
   draftSchema,
+  inputSchema,
   forgetOperation,
   operation,
   pendingOperation,
@@ -87,4 +88,10 @@ it('retains incomplete weather and an empty name in editor drafts', () => {
     notes: '待补充',
   }
   expect(draftSchema.parse(value)).toEqual(value)
+  const cleared = draftSchema.parse({
+    ...value,
+    days: [{ ...value.days[0], weather: { temperature_c: null, condition: '多云' } }],
+  })
+  expect(cleared.days[0].weather?.temperature_c).toBeNaN()
+  expect(inputSchema.safeParse(cleared).success).toBe(false)
 })

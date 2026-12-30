@@ -10,7 +10,7 @@ export function LocationFilter({
   onSelect,
 }: {
   filters: Record<string, string>
-  onSelect: (value: LocationSelection) => void
+  onSelect: (value: LocationSelection | null) => void
 }) {
   const [open, setOpen] = useState(false)
   const mode = filters.location_mode
@@ -40,7 +40,9 @@ export function LocationFilter({
           filters={filters}
           selected={selected}
           onSelect={(value) => {
-            onSelect(value)
+            onSelect(
+              selected?.mode === value.mode && selected.location === value.location ? null : value,
+            )
             setOpen(false)
           }}
         />

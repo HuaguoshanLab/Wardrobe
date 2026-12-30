@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useBlocker } from 'react-router'
-import { Sheet } from '../../components/ui/sheet'
-import { Button } from '../../components/ui/button'
+import { Sheet } from './sheet'
+import { Button } from './button'
 
 export function LeaveGuard({
   dirty,
@@ -22,17 +22,12 @@ export function LeaveGuard({
   return (
     <Sheet
       title={busy ? '操作正在进行' : '离开当前编辑？'}
-      trigger={<span hidden />}
       open={blocker.state === 'blocked'}
       onOpenChange={(open) => {
         if (!open && blocker.state === 'blocked') blocker.reset()
       }}
     >
-      <p>
-        {busy
-          ? '请等待本次请求返回，再离开页面。'
-          : '当前未保存的修改或所选文件将丢失。已经上传的批次仍会保留。'}
-      </p>
+      <p>{busy ? '请等待本次请求返回，再离开页面。' : '未保存的修改和所选文件将丢失。'}</p>
       <div className="actions">
         <Button onClick={() => blocker.state === 'blocked' && blocker.reset()}>继续编辑</Button>
         <Button

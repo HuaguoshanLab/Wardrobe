@@ -14,7 +14,6 @@ export function ManualLeaveGuard({ dirty, sending }: { dirty: boolean; sending: 
   return (
     <Sheet
       title={sending ? '正在保存' : '离开手动搭配？'}
-      trigger={<span hidden />}
       open={blocker.state === 'blocked'}
       onOpenChange={(open) => {
         if (!open && blocker.state === 'blocked') blocker.reset()

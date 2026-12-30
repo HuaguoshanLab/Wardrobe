@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
+import { Sheet, SheetFooter } from '../../../components/ui/sheet'
 import { Button } from '../../../components/ui/button'
 import { OperationNotice } from '../../../components/ui/operation-notice'
 import { useOperation } from '../../../lib/use-operation'
@@ -62,6 +63,7 @@ export function FeedbackEditor({
       )
     : '这套搭配'
   function change<K extends keyof Feedback>(key: K, value: Feedback[K]) {
+    setConfirm(false)
     setDraft({ ...draft, feedback: { ...data, [key]: value } })
     setMessage('')
   }
@@ -89,7 +91,6 @@ export function FeedbackEditor({
           >
             <div className="feedback-section-heading">
               <h2>这次穿得怎么样？</h2>
-              <p className="muted">只填有感受的项目，其余可以留空。</p>
             </div>
             <fieldset disabled={op.busy} className="plain-fieldset">
               <label>
@@ -108,7 +109,7 @@ export function FeedbackEditor({
               </label>
               <p className="form-hint feedback-target">
                 {data.garment_id ? `当前对象：${target}。` : ''}
-                每次穿着保留一份反馈，更换对象会更新原反馈。
+                更换对象会覆盖原反馈。
               </p>
               <FeedbackFeelings data={data} onChange={change} />
               <label>
@@ -145,7 +146,7 @@ export function FeedbackEditor({
               </Button>
             </div>
           </form>
-          <OperationNotice operation={{ ...op, notice: '' }} />
+          {!confirm && <OperationNotice operation={{ ...op, notice: '' }} />}
           {message && (
             <p role="status" className="notice">
               {message}
@@ -176,27 +177,35 @@ export function FeedbackEditor({
       </div>
       {!!saved.feedback && (
         <section className="feedback-delete">
-          <Button
-            variant="outline"
-            disabled={op.busy}
-            aria-expanded={confirm}
-            onClick={() => setConfirm(!confirm)}
+          <Sheet
+            title="删除这次反馈？"
+            open={confirm}
+            onOpenChange={(open) => {
+              if (!op.sending) setConfirm(open)
+            }}
+            trigger={
+              <Button variant="outline" className="button-danger" disabled={op.busy}>
+                删除反馈
+              </Button>
+            }
           >
-            删除反馈
-          </Button>
-          {confirm && (
-            <div className="notice">
-              <p>仅删除这份反馈，已保存的长期偏好和搭配快照保持。未保存的反馈修改也会清除。</p>
+            <p>将删除 {wear.worn_on} 的反馈和草稿，长期偏好和原搭配保留。</p>
+            <OperationNotice operation={{ ...op, notice: '' }} />
+            <SheetFooter>
+              <Button variant="outline" disabled={op.sending} onClick={() => setConfirm(false)}>
+                保留反馈
+              </Button>
               <Button
+                className="button-danger"
                 disabled={op.busy}
                 onClick={() =>
                   op.send(`/wear-records/${wear.id}/feedback`, 'DELETE', undefined, saved.version)
                 }
               >
-                确认删除反馈
+                {op.sending ? '正在删除…' : '确认删除反馈'}
               </Button>
-            </div>
-          )}
+            </SheetFooter>
+          </Sheet>
         </section>
       )}
     </>

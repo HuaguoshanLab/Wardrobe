@@ -170,10 +170,10 @@ export function LocationChoices({
           <strong>{search.trim() ? '没有匹配的位置' : '还没有已填写的位置'}</strong>
           <p>
             {search.trim()
-              ? '试试较短的关键词，或清空搜索查看已有位置。'
+              ? '请缩短关键词或清空搜索。'
               : reuse
-                ? '还没有已填写的位置，可直接输入新位置。'
-                : '可查看“未填写位置”，或返回衣橱调整筛选。'}
+                ? '暂无位置，可直接填写。'
+                : '可查看“未填写位置”或调整筛选。'}
           </p>
           {search && (
             <Button variant="outline" disabled={disabled} onClick={clearSearch}>

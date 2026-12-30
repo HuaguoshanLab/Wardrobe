@@ -102,8 +102,11 @@ def parse_excel(data: bytes) -> list[ParsedRow]:
             for index, cell in enumerate(values):
                 if cell.value is None:
                     continue
-                if cell.data_type == "f" or index >= len(fields):
-                    row.errors.append("不支持公式或额外数据列")
+                if index >= len(fields):
+                    row.errors.append(f"请移除模板外的 {get_column_letter(index + 1)} 列")
+                    continue
+                if cell.data_type == "f":
+                    row.errors.append(f"请将 {cell.coordinate} 的{columns[index]}公式粘贴为值")
                     continue
                 name = fields[index]
                 raw = str(cell.value).strip()

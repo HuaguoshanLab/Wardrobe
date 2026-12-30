@@ -10977,6 +10977,28 @@
         ],
         "title": "GenerateInput"
       },
+      "Guidance": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "attention": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attention"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "summary",
+          "attention"
+        ],
+        "title": "Guidance"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -12588,6 +12610,36 @@
             "type": "boolean",
             "title": "No Match",
             "default": false
+          },
+          "no_match_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "empty_wardrobe",
+                  "missing_top",
+                  "missing_bottom",
+                  "missing_base",
+                  "no_shared_category"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Match Reason"
+          },
+          "reference_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Version"
           }
         },
         "additionalProperties": false,
@@ -12997,6 +13049,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Guidance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -13970,6 +14032,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Guidance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

@@ -40,20 +40,22 @@ export function Settings() {
         : location.isError
           ? '读取失败，进入重试'
           : location.data?.city
-            ? `${location.data.city.adm1} · ${location.data.city.name}`
-            : '尚未设置，可手动选择',
+            ? [...new Set([location.data.city.adm1, location.data.city.name].filter(Boolean))].join(
+                ' · ',
+              )
+            : '选择城市，自动获取天气',
     },
     {
       path: 'backups',
       title: '备份与恢复',
       icon: DatabaseBackup,
-      summary: '导出衣橱与穿搭记录，或从备份恢复',
+      summary: '衣橱、图片与穿搭记录',
     },
     {
       path: 'services',
       title: '服务状态与诊断',
       icon: Activity,
-      summary: '查看搭配、识别与天气服务状态',
+      summary: '搭配、识别与天气',
     },
   ]
   return (
@@ -149,9 +151,7 @@ export function ServiceSettings() {
             : '未配置'
   return (
     <SettingsDetail title="服务状态与诊断">
-      <p className="settings-intro">
-        查看服务配置。已配置不等于连接验证通过，实际结果以使用时的反馈为准。
-      </p>
+      <p className="settings-intro">这里只显示配置状态，未测试连接。</p>
       {capability.isPending && (
         <div className="panel" role="status">
           正在读取服务状态…
@@ -169,37 +169,26 @@ export function ServiceSettings() {
         <section className="panel settings-services">
           {data.maintenance && <p className="notice">正在维护，暂时不能修改衣橱或生成搭配。</p>}
           {[
-            [
-              'AI 穿搭',
-              data.provider_mode === 'fake' ? 'fake' : data.model,
-              '仅在你生成或调整搭配时调用。',
-            ],
-            ['照片识别', data.recognition, '上传照片或主动重试时识别；未配置也可手工填写。'],
-            ['天气服务', data.weather, '按默认城市查询；不可用时可手动填写天气。'],
-            ['图片去背景', data.cutout, '本地处理，保留原图；关闭后仍可使用原图。'],
-          ].map(([name, value, description]) => (
+            ['AI 穿搭', data.provider_mode === 'fake' ? 'fake' : data.model],
+            ['照片识别', data.recognition],
+            ['天气服务', data.weather],
+            ['图片去背景', data.cutout],
+          ].map(([name, value]) => (
             <article className="settings-service-row" key={name}>
-              <div>
-                <h2>{name}</h2>
-                <p>{description}</p>
-              </div>
+              <h2>{name}</h2>
               <span className="badge">{status(value)}</span>
             </article>
           ))}
         </section>
       )}
-      <details className="settings-disclosure settings-advanced">
-        <summary>高级工具 · 环境诊断</summary>
-        {data?.provider_mode === 'fake' ? (
+      {data?.provider_mode === 'fake' && (
+        <details className="settings-disclosure settings-advanced">
+          <summary>高级工具 · 环境诊断</summary>
           <Suspense fallback={<p>正在载入诊断工具…</p>}>
             <Diagnostics />
           </Suspense>
-        ) : (
-          <p className="muted">
-            模拟诊断仅在模拟环境开放。当前页面不会调用云端模型或生成穿搭；服务使用失败时，请查看对应任务的错误提示。
-          </p>
-        )}
-      </details>
+        </details>
+      )}
     </SettingsDetail>
   )
 }

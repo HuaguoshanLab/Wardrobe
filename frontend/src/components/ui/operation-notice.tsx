@@ -1,6 +1,7 @@
 import { Button } from './button'
 import type { OperationController } from '../../lib/use-operation'
 export function OperationNotice({ operation: op }: { operation: OperationController }) {
+  if (op.sending) return <p role="status">正在处理…</p>
   return (
     <>
       {op.error && (
@@ -12,12 +13,14 @@ export function OperationNotice({ operation: op }: { operation: OperationControl
       {op.pending && (
         <div className="notice">
           <p>操作结果尚未确认。刷新不会自动重发。</p>
-          <Button disabled={op.sending} onClick={op.resend}>
-            重发同一操作
-          </Button>
-          <Button variant="outline" disabled={op.sending} onClick={op.discard}>
-            放弃待发操作并刷新
-          </Button>
+          <div className="action-grid">
+            <Button disabled={op.sending} onClick={op.resend}>
+              重发同一操作
+            </Button>
+            <Button variant="outline" disabled={op.sending} onClick={op.discard}>
+              放弃待发操作并刷新
+            </Button>
+          </div>
         </div>
       )}
     </>

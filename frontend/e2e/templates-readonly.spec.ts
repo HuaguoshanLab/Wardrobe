@@ -31,7 +31,7 @@ test('deployed template reads and draft-only editor never write', async ({
         name: `${rows[0].name} ${rows[0].issues.length ? '需要修正' : '查看与选用'}`,
       }),
     ).toBeVisible()
-  else await expect(page.getByText('还没有模板。可先将当前条件保存下来。')).toBeVisible()
+  else await expect(page.getByText('还没有模板，可保存当前条件。')).toBeVisible()
   await page.getByRole('button', { name: '将当前条件另存为模板' }).click()
   await page.getByLabel('模板名称').fill('只读验收草稿')
   await page.screenshot({ path: info.outputPath('deployed-template.png'), animations: 'disabled' })

@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
+import * as events from '../../lib/sse'
 import { useOutfits } from './use-outfits'
 import { OutfitsPanel } from './panel'
 
@@ -96,6 +97,78 @@ it('restores a pending generate request after remount and sends the exact same v
   expect(posts[1]).toEqual(posts[0])
   expect(JSON.parse(posts[1].body).expected_version).toBe(2)
 })
+it('shows streaming progress without reloading snapshots and clears it on completion', async () => {
+  let completed = false
+  let receive!: (event: events.JobEvent) => void
+  const stream = vi
+    .spyOn(events, 'subscribe')
+    .mockImplementation(async (_id, _seq, _signal, cb) => {
+      receive = cb
+    })
+  const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+  const send = (seq: number, type: events.JobEvent['type'], payload: events.JobEvent['payload']) =>
+    receive({
+      schema_version: 1,
+      job_id: jid,
+      seq,
+      type,
+      payload,
+      occurred_at: '2026-12-29T12:00:00Z',
+    })
+  server.use(
+    http.get('/api/v1/outfit-sessions/current', () =>
+      HttpResponse.json(envelope({ ...initial, current_job_id: jid })),
+    ),
+    http.get('/api/v1/jobs/:id', () =>
+      HttpResponse.json(
+        envelope({
+          id: jid,
+          kind: 'outfit_generate',
+          status: completed ? 'succeeded' : 'running',
+          last_seq: completed ? 6 : 2,
+          result: completed
+            ? {
+                session_id: sid,
+                revision_ids: [],
+                outcome: 'no_match',
+                unmet_requirements: ['本次没有合适搭配'],
+                question: null,
+              }
+            : null,
+          error: null,
+        }),
+      ),
+    ),
+  )
+  try {
+    mount()
+    await waitFor(() => expect(stream).toHaveBeenCalledOnce())
+    act(() => {
+      send(1, 'status', { status: 'queued' })
+      send(2, 'status', { status: 'running' })
+      send(3, 'progress', { message: '已核对衣橱' })
+      send(4, 'progress', { message: '正在生成并校验搭配' })
+    })
+    expect(screen.getByText('正在生成并校验搭配')).toBeVisible()
+    expect(refresh).not.toHaveBeenCalled()
+    completed = true
+    act(() => {
+      send(5, 'result', {})
+      send(6, 'status', { status: 'succeeded' })
+    })
+    await screen.findByText('本次没有合适搭配')
+    expect(screen.queryByText('正在生成并校验搭配')).not.toBeInTheDocument()
+    expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ['outfit-job', jid],
+      ['outfits'],
+    ])
+    expect(stream).toHaveBeenCalledOnce()
+  } finally {
+    stream.mockRestore()
+    refresh.mockRestore()
+  }
+})
+
 it('restoring a terminal job reads results without posting and does not subscribe again', async () => {
   server.use(
     http.get('/api/v1/outfit-sessions/current', () =>
@@ -127,7 +200,8 @@ it('restoring a terminal job reads results without posting and does not subscrib
     }),
   )
   const first = mount()
-  await screen.findByText('请先上传衣服')
+  expect(await screen.findByText('请先上传衣服')).toHaveAttribute('role', 'status')
+  expect(screen.queryByText('任务状态：已完成')).not.toBeInTheDocument()
   first.unmount()
   mount()
   await screen.findByText('请先上传衣服')

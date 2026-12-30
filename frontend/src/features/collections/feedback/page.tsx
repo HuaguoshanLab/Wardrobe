@@ -52,7 +52,7 @@ export function FeedbackPage() {
           }}
         />
       )}
-      <p className="muted">反馈仅描述这次实际感受，不修改历史搭配或衣服属性。</p>
+      <p className="muted">反馈不影响历史搭配和衣服属性。</p>
     </div>
   )
 }

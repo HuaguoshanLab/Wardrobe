@@ -1,3 +1,5 @@
+import { Shirt } from 'lucide-react'
+import { usePickerSearch } from '../../lib/use-picker-search'
 import { useState } from 'react'
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
@@ -10,9 +12,10 @@ export function RequiredPicker({
   ids: string[]
   onChange: (ids: string[]) => void
 }) {
-  const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
+  const { text, setText, search, submit } = usePickerSearch()
+  const [open, setOpen] = useState(false)
   const query = useInfiniteQuery({
+    enabled: open,
     queryKey: ['garments', 'travel-picker', search],
     initialPageParam: '',
     queryFn: ({ pageParam }) =>
@@ -27,33 +30,35 @@ export function RequiredPicker({
     getNextPageParam: (p) => p.next_cursor ?? undefined,
   })
   const selected = useQueries({
-    queries: ids.map((id) => ({
+    queries: (open ? ids : []).map((id) => ({
       queryKey: ['garment', id],
       queryFn: () => getGarment(id),
       retry: false,
     })),
   })
   return (
-    <details>
-      <summary>必带单品 · 已选 {ids.length}/20 件</summary>
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <Shirt size={18} aria-hidden="true" />
+        必带单品<span>{ids.length ? `已选 ${ids.length}/20 件` : '选填'}</span>
+      </summary>
       <p>每件必带单品至少安排一天。</p>
       <label>
         查找必带衣服
         <input
+          type="search"
+          maxLength={100}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
-              setSearch(text.trim())
+              submit()
             }
           }}
         />
       </label>
-      <Button type="button" variant="outline" onClick={() => setSearch(text.trim())}>
-        查找
-      </Button>
-      {ids.length > 0 && (
+      {open && ids.length > 0 && (
         <div className="travel-fields">
           {ids.map((id, i) => {
             const item = selected[i]
@@ -122,7 +127,7 @@ export function RequiredPicker({
             </label>
           ))}
       </div>
-      {query.data?.pages.every((p) => p.items.length === 0) && <p>没有找到可用单品。</p>}
+      {query.data?.pages.every((p) => p.items.every((g) => g.is_demo)) && <p>没有找到可用单品。</p>}
       {query.hasNextPage && (
         <Button
           type="button"

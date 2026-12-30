@@ -1,0 +1,79 @@
+# Shared by the isolated P7.2–P7.9 suites. Each entry point owns its ports,
+# project name, networks and volumes. Source mounts apply only to P7.2–P7.7.
+x-backend: &backend
+  image: wardrobe-test:latest
+  init: true
+  environment: &fake
+    WARDROBE_DATABASE_URL: postgresql+psycopg://wardrobe:isolated_regression@db:5432/regression_test
+    WARDROBE_PROVIDER_MODE: fake
+    WARDROBE_RECOGNITION_MODE: fake
+    WARDROBE_MEDIA_ROOT: /data/media
+    WARDROBE_CONTROL_ROOT: /data/control
+    LANGGRAPH_STRICT_MSGPACK: "true"
+  volumes:
+    - media_data:/data/media
+    - control_data:/data/control
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18.4-alpine
+    environment:
+      POSTGRES_USER: wardrobe
+      POSTGRES_PASSWORD: isolated_regression
+      POSTGRES_DB: regression_test
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wardrobe -d regression_test"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    command: [python, -m, app.initialize]
+    depends_on: &db-ready
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready')"]
+      interval: 2s
+      retries: 30
+
+  worker:
+    <<: *backend
+    command: [python, -m, app.jobs.worker]
+
+  controller:
+    <<: *backend
+    command: [python, -m, app.backup.worker]
+
+  web:
+    build:
+      context: ../frontend
+    networks: [default, ingress]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  test:
+    image: wardrobe-test:latest
+    profiles: [test]
+    init: true
+    depends_on: *db-ready
+    environment:
+      <<: *fake
+      WARDROBE_DATABASE_URL: postgresql+psycopg://wardrobe:isolated_regression@db:5432/regression_suite_test
+      WARDROBE_TEST_DATABASE: "1"
+      WARDROBE_MEDIA_ROOT: /tmp/regression-media
+      WARDROBE_CONTROL_ROOT: /tmp/regression-control
+    volumes:
+      - ../backend/app:/app/app:ro
+      - ../backend/migrations:/app/migrations:ro
+      - ../backend/tests:/app/tests:ro

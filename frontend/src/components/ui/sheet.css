@@ -90,17 +90,16 @@
   border-top: 1px solid var(--border);
   background: var(--background);
 }
-.sheet-footer > .button {
-  width: 100%;
+.sheet-footer > [role='alert'] {
+  display: block;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
 }
 .sheet-footer .editor-save-bar {
   position: static;
   margin: 0;
   padding: 0;
   border: 0;
-}
-.sheet-footer .editor-save-bar > .button {
-  flex: 1;
 }
 @media (max-width: 760px) {
   .sheet-heading {

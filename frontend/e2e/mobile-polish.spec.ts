@@ -85,3 +85,47 @@ test('route-backed adjustment closes without reopening on Back', async ({ page }
   expect(audit.writes).toEqual([])
   expect(audit.errors).toEqual([])
 })
+
+test('窄屏操作成对等宽、单项占满、确认面板能返回', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const check = async (selector: string, count: number) => {
+    const group = page.locator(selector)
+    const buttons = group.locator(':scope > .button')
+    await expect(buttons).toHaveCount(count)
+    const [left, right] = await buttons.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    )
+    const row = await group.evaluate((el) => {
+      const css = getComputedStyle(el)
+      return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+    })
+    expect(left.height).toBeGreaterThanOrEqual(44)
+    if (count === 1) expect(left.width).toBeCloseTo(row, 0)
+    else {
+      expect(left.width).toBeCloseTo(right.width, 0)
+      expect(left.height).toBe(right.height)
+      expect(left.top).toBe(right.top)
+      expect(right.left - left.right).toBeCloseTo(10, 0)
+      expect(right.right - left.left).toBeCloseTo(row, 0)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.goto('/settings/location')
+  await check('form.actions', 2)
+  await expect(page.getByRole('button', { name: '使用当前位置' })).toHaveCSS('height', '46px')
+  await page.getByText('找不到城市？手动填写').click()
+  await check('.settings-disclosure .actions', 1)
+  await page.goto('/settings/backups')
+  await check('.backup-section .action-grid', 1)
+  await page.goto('/collections/travel?edit=1')
+  await check('.travel-editor-footer', 2)
+  await page.goto('/collections/reference')
+  await page.getByLabel('选择参考图').setInputFiles('e2e/fixtures/shirt.png')
+  await check('.reference-upload-buttons', 2)
+  await page.getByRole('button', { name: '上传并分析' }).click()
+  await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1')
+  await check('.sheet-footer', 2)
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByAltText('待上传的参考图')).toBeVisible()
+})

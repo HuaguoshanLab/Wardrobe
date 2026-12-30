@@ -158,9 +158,6 @@ export function LifecycleForm({
       <fieldset disabled={busy}>
         {draft.action === 'profile' && (
           <>
-            <p className="lifecycle-form-intro">
-              从哪里来，放在哪里。记得多少就填多少，其余可以稍后补充。
-            </p>
             {select('source', '获得来源')}
             <label>
               获得日期
@@ -185,7 +182,7 @@ export function LifecycleForm({
                 onChange={(e) => set('price', e.target.value || null)}
               />
             </label>
-            <small id="lifecycle-price-help">留空是未知，0 元表示没有花费。</small>
+            <small id="lifecycle-price-help">金额未知请留空，免费填 0。</small>
             <label>
               子类
               <select
@@ -248,7 +245,7 @@ export function LifecycleForm({
             {!compact && <p className="muted">收纳或取出不会清除待洗、维修等不可用原因。</p>}
           </>
         )}
-        {draft.action === 'repair_start' && <p>开始维修后会标记为“需要维修、暂不可用（维修）”。</p>}
+        {draft.action === 'repair_start' && <p>将标为需要维修，暂不可穿。</p>}
         {draft.action === 'repair_complete' && select('condition', '维修后状况')}
         {['availability', 'repair_complete', 'restore'].includes(draft.action) && (
           <>
@@ -271,13 +268,9 @@ export function LifecycleForm({
             </label>
           </>
         )}
-        {draft.action === 'restore' && (
-          <p>仅用于撤销误退出，保留原单品编号。重新买了一件同款请重新录入。</p>
-        )}
+        {draft.action === 'restore' && <p>仅撤销误退出。新买的同款请另行录入。</p>}
         {draft.action === 'correct' && (
-          <p>
-            追加原记录的日期或原因更正，原记录仍保留，不改变当前状态。状态操作错误请执行对应动作；误退出请使用“撤销退出”。
-          </p>
+          <p>只更正日期或原因，保留原记录和当前状态。误退出请用“撤销退出”。</p>
         )}
         {(!compact || draft.action.startsWith('repair_')) && (
           <details

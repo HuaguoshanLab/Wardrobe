@@ -1,22 +1,6 @@
 import { Check, type LucideIcon } from 'lucide-react'
 
-const colors: Record<string, string> = {
-  black: '#303532',
-  white: '#fff',
-  gray: '#9ca29d',
-  beige: '#e6dac3',
-  brown: '#8e6651',
-  blue: '#6c8fb5',
-  green: '#719578',
-  red: '#b95c56',
-  pink: '#dfaaaa',
-  yellow: '#e5c666',
-  orange: '#da975c',
-  purple: '#a28bab',
-  silver: '#b9c2c1',
-  gold: '#bfa161',
-  multicolor: 'linear-gradient(135deg,#759781,#e9c47c,#bc8888)',
-}
+import { colors } from '../../components/ui/color-swatches'
 
 export function Choices({
   label,

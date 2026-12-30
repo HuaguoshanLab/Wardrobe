@@ -1,4 +1,5 @@
 import unicodedata
+from collections.abc import Collection
 from typing import Literal, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -34,16 +35,20 @@ def image_url(media: MediaAsset, variant: str = "original") -> str | None:
     return f"/api/v1/media/{media.id}?variant={selected}"
 
 
-def validate_attributes(db: Session, attributes: Attributes, media: MediaAsset) -> list[str]:
+def existing_tag_ids(db: Session, ids: Collection[UUID]) -> set[UUID]:
+    if not ids:
+        return set()
+    return set(db.scalars(select(Tag.id).where(Tag.id.in_(ids))))
+
+
+def validate_attributes(attributes: Attributes, media: MediaAsset, tag_ids: set[UUID]) -> list[str]:
     errors = attribute_errors(attributes.model_dump())
     if not media.display_key:
         errors.append("图片未成功转换")
     if attributes.display_variant == "cutout" and not media.cutout_key:
         errors.append("去背景图尚不可用")
-    if attributes.custom_tag_ids:
-        tags = set(db.scalars(select(Tag.id).where(Tag.id.in_(attributes.custom_tag_ids))).all())
-        if tags != set(attributes.custom_tag_ids):
-            errors.append("部分自定义标签不存在")
+    if not tag_ids.issuperset(attributes.custom_tag_ids):
+        errors.append("部分自定义标签不存在")
     return errors
 
 
@@ -82,7 +87,9 @@ def patch_garment(garment_id: UUID, version: int, changes: dict[str, object]) ->
 
 def edited_attributes(db: Session, garment: Garment, changes: dict[str, object]) -> Attributes:
     attrs = Attributes.model_validate({**garment.attributes, **changes})
-    errors = validate_attributes(db, attrs, require_asset(garment.image_asset))
+    errors = validate_attributes(
+        attrs, require_asset(garment.image_asset), existing_tag_ids(db, attrs.custom_tag_ids)
+    )
     if errors:
         raise AppError("VALIDATION_ERROR", "；".join(errors), 422)
     return attrs

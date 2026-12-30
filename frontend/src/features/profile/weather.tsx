@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, MapPin, RefreshCw } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import { Button } from '../../components/ui/button'
+import { validCurrent } from './weather-summary'
 import { getWeather, type City } from './api'
 
 const temperature = (value: number | null) =>
@@ -77,9 +78,9 @@ function WeatherReadings({ cityId }: { cityId: string }) {
           {query.error.message}
         </p>
       )}
-      {!!query.data?.errors.length && (
+      {!!query.data?.errors.length && !validCurrent(query.data, cityId) && (
         <p className="error" role="alert">
-          天气服务不可用或数据不完整，请手动填写；过期数据仅供参考。
+          天气信息不全，请手动填写。过期数据仅供参考。
         </p>
       )}
       <div className="weather-readings">
@@ -90,11 +91,16 @@ function WeatherReadings({ cityId }: { cityId: string }) {
                 <strong>
                   {reading.kind === 'current' ? '当前实况' : '今日预报'} · {reading.condition}
                 </strong>
-                <p className="weather-temperature">
-                  {reading.kind === 'current'
-                    ? `${temperature(reading.temperature_c)}℃`
-                    : `${temperature(reading.minimum_c)}–${temperature(reading.maximum_c)}℃`}
-                </p>
+                {reading.kind === 'current' && reading.temperature_c !== null && (
+                  <p className="weather-temperature">{temperature(reading.temperature_c)}℃</p>
+                )}
+                {reading.kind !== 'current' &&
+                  reading.minimum_c !== null &&
+                  reading.maximum_c !== null && (
+                    <p className="weather-temperature">
+                      {temperature(reading.minimum_c)}–{temperature(reading.maximum_c)}℃
+                    </p>
+                  )}
                 {reading.feels_like_c !== null && (
                   <p className="weather-feels">体感 {temperature(reading.feels_like_c)}℃</p>
                 )}
@@ -116,9 +122,7 @@ function WeatherReadings({ cityId }: { cityId: string }) {
                     （北京时间）
                   </small>
                   <p className="muted">
-                    {reading.observed_at
-                      ? `观测时间 ${reading.observed_at}`
-                      : '服务未提供观测时间，获取时间不等于观测时间。'}
+                    {reading.observed_at ? `观测时间 ${reading.observed_at}` : '观测时间未知。'}
                   </p>
                   <a href="https://www.qweather.com/" target="_blank" rel="noreferrer">
                     和风天气
@@ -133,7 +137,7 @@ function WeatherReadings({ cityId }: { cityId: string }) {
             ),
         )}
       </div>
-      <div className="actions weather-actions">
+      <div className="weather-actions">
         {query.data && <p className="weather-credit">和风天气 · 今日实况与预报</p>}
         <Button
           type="button"

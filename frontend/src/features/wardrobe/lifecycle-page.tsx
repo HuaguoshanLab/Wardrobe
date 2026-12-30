@@ -134,11 +134,7 @@ export function LifecyclePage() {
                 <Button onClick={() => void history.refetch()}>重试记录</Button>
               </p>
             )}
-            {history.data && !events.length && (
-              <p className="muted">
-                还没有记录。从上方补充获得资料，或记录一次收纳、维修，开始留下它的经历。
-              </p>
-            )}
+            {history.data && !events.length && <p className="muted">暂无记录</p>}
             <LifecycleTimeline
               events={events}
               subtypes={subtypes.data ?? []}
@@ -164,7 +160,6 @@ export function LifecyclePage() {
         onOpenChange={(open) => {
           if (!open) close()
         }}
-        trigger={<button hidden type="button" />}
       >
         {draft && (
           <>
@@ -218,7 +213,6 @@ export function LifecyclePage() {
           if (!open && (subtypeName || subtypeOperation.sending)) setDiscard('subtype')
           else if (!subtypeOperation.sending) setAddingSubtype(open)
         }}
-        trigger={<button hidden type="button" />}
       >
         <form
           className="lifecycle-form"
@@ -241,7 +235,7 @@ export function LifecyclePage() {
               onChange={(e) => setSubtypeName(e.target.value)}
             />
           </label>
-          <p className="muted">归属于当前品类。创建后自动选中，保存资料才会关联到这件衣服。</p>
+          <p className="muted">新子类归入当前品类，保存后关联到单品。</p>
           <Button type="submit" disabled={subtypeOperation.busy || !subtypeName.trim()}>
             创建子类
           </Button>
@@ -257,7 +251,6 @@ export function LifecyclePage() {
             if (blocker.state === 'blocked') blocker.reset()
           }
         }}
-        trigger={<button hidden type="button" />}
       >
         <p>
           {operation.sending || subtypeOperation.sending

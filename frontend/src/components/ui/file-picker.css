@@ -1,0 +1,54 @@
+.import-file-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 176px;
+  gap: 8px;
+  margin: 0;
+  border: 1px dashed #83a08c;
+  border-radius: 16px;
+  background: #f3f6f0;
+  color: var(--primary);
+  font-size: 16px;
+}
+.import-file-picker[data-selected='true'] {
+  min-height: 64px;
+  flex-direction: row;
+  font-size: 14px;
+}
+.import-file-picker span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.import-file-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.import-file-picker:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+@media (max-width: 360px) {
+  .import-file-picker {
+    min-height: 142px;
+  }
+}
+@media (hover: hover) {
+  .import-file-picker:hover {
+    color: var(--primary-hover);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+}
+@media (max-height: 740px) and (max-width: 760px) {
+  .import-file-picker {
+    min-height: 138px;
+  }
+}

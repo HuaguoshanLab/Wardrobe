@@ -44,32 +44,9 @@
 .import-confirm-item > p {
   margin: 4px 0;
 }
-.import-confirm-notes {
-  margin-top: 8px;
-  font-size: 13px;
-}
-.import-confirm-notes summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  color: var(--primary);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.import-confirm-notes ul {
-  padding-left: 16px;
-}
-.import-confirm-notes li {
+.import-confirm-item .more-details li {
   display: list-item;
   border: 0;
   padding: 0;
   font-size: 13px;
-}
-.import-confirm-actions {
-  display: flex;
-  gap: 12px;
-}
-.import-confirm-actions > .button {
-  flex: 1;
 }

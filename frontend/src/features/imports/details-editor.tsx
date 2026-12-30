@@ -46,7 +46,7 @@ export function ImportDetailsEditor({
             onChange={(e) => onChange({ subtype_name: e.target.value || null })}
           />
           <small id={`${hintId}-subtype`} className="muted">
-            按当前品类匹配同名子类；新名称在确认入库后创建。
+            同品类下的同名子类会沿用，新子类入库时创建。
           </small>
         </label>
         <div className="editor-select-grid">
@@ -67,7 +67,7 @@ export function ImportDetailsEditor({
       </section>
       <section>
         <h2>获得与收纳资料</h2>
-        <p className="muted">全部选填，不会根据照片推断，也不会自动创建维修或退出记录。</p>
+        <p className="muted">选填，不从照片推断，也不自动记录维修或退出。</p>
         <div className="editor-select-grid">
           {select('source', '获得来源', {
             '': '未知 / 未填写',

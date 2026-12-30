@@ -1,9 +1,12 @@
 .travel-page {
   display: grid;
-  gap: 1.25rem;
+  gap: 10px;
+  max-width: 840px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
-.travel-page .page-heading {
+.travel-page .subpage-header {
   margin-bottom: 0;
 }
 .travel-page h1,
@@ -22,20 +25,15 @@
   display: grid;
   gap: 1rem;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .travel-fields label {
   display: grid;
   gap: 0.5rem;
 }
 .travel-fields fieldset {
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  padding: 1rem;
   min-width: 0;
-}
-.travel-fields legend {
-  font-weight: 650;
-  padding-inline: 0.5rem;
+  margin: 0;
 }
 .travel-fields input,
 .travel-fields select,
@@ -62,11 +60,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-.travel-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
 .travel-day-input {
   border-top: 1px solid var(--border);
   padding-top: 0.75rem;
@@ -82,26 +75,38 @@
 .travel-page details > div {
   padding-top: 0.75rem;
 }
-.travel-intro {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-}
 .travel-list-card {
   display: grid;
   gap: 0.75rem;
+  align-content: start;
   text-decoration: none;
   color: inherit;
   transition: border-color 0.15s;
+}
+.trip-open {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.trip-pack-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
 }
 .travel-list-card:hover {
   border-color: var(--primary);
 }
 .travel-outfit {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(30%, 140px), 1fr));
   gap: 0.75rem;
-  margin-block: 1rem;
+  margin-block: 0.5rem;
 }
 .travel-outfit > div {
   display: grid;
@@ -125,7 +130,7 @@
   gap: 0.5rem;
   max-height: 24rem;
   overflow-y: auto;
-  margin-block: 1rem;
+  margin-block: 0.5rem;
 }
 .travel-fields .travel-pick,
 .travel-pack-row {
@@ -166,129 +171,159 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 360px) {
-  .travel-two {
-    grid-template-columns: 1fr;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .travel-list-card {
     transition: none;
   }
 }
 
-/* Readable trip overview, quick access and durable packing feedback. */
 .travel-brief,
 .travel-summary {
   display: grid;
-  gap: 0.75rem;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
 }
-.travel-brief-heading,
-.travel-section-heading,
-.travel-dates,
-.travel-facts,
-.travel-facts > span {
+.travel-summary {
+  border: 0;
+}
+.travel-brief {
+  position: relative;
+}
+.trip-edit {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.travel-brief summary {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 6px;
+  margin-right: 90px;
+  color: var(--primary);
+  padding: 6px 0;
+  min-height: 44px;
+  list-style: none;
 }
-.travel-brief-heading,
+.travel-brief summary::-webkit-details-marker {
+  display: none;
+}
+.travel-brief summary svg {
+  flex: none;
+}
+.travel-brief summary span {
+  overflow-wrap: anywhere;
+}
+.travel-brief details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+@media (max-width: 360px) {
+  .travel-brief summary {
+    font-size: 14px;
+    gap: 3px;
+  }
+  .travel-brief summary svg:first-child {
+    display: none;
+  }
+}
+.travel-brief details[open] {
+  padding-bottom: 16px;
+}
+.travel-brief .trip-delete {
+  color: var(--danger, #a3312c);
+}
+.travel-facts,
+.travel-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .travel-facts {
   flex-wrap: wrap;
+  font-size: 14px;
 }
-.travel-brief h2,
 .travel-section-heading h2 {
+  font-size: 18px;
   margin: 0;
-  font-size: 1.25rem;
-}
-.travel-badge {
-  font-size: 0.75rem;
-  color: var(--primary);
-  background: var(--soft);
-  border: 1px solid var(--border);
-  padding: 0.3rem 0.6rem;
-  border-radius: 2rem;
-}
-.travel-facts {
-  gap: 0.5rem 1rem;
-  font-size: 0.875rem;
 }
 .travel-notes {
   white-space: pre-wrap;
 }
 .travel-jumps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--soft);
 }
-.travel-jumps button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  min-height: 48px;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+.travel-jumps button,
+.trip-day-tabs button {
+  min-height: 44px;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  padding: 6px;
+  border-radius: 11px;
+  font-weight: 600;
+}
+.travel-jumps [aria-pressed='true'] {
   color: var(--primary);
   background: var(--surface);
-  font-weight: 650;
-  text-decoration: none;
+  box-shadow: 0 1px 4px #11281115;
 }
-.travel-jumps button:hover {
-  border-color: var(--primary);
-}
-.travel-days,
-.travel-packing {
-  scroll-margin-top: 1rem;
-}
-.travel-day {
+.trip-day-tabs {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  gap: 6px;
+  overflow: auto;
+  padding: 3px;
+}
+.trip-day-tabs button {
+  flex: 1 0 50px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.trip-day-tabs small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.trip-day-tabs [aria-pressed='true'] {
+  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .travel-day > .actions {
-  margin-top: auto;
-  padding-top: 0.75rem;
+  margin: 10px 0 0;
 }
-.travel-day > details {
-  border-top: 1px solid var(--border);
+.travel-day p,
+.travel-packing p,
+.travel-list-card :is(p, h2) {
+  margin: 0;
 }
-.travel-packing progress {
-  width: 100%;
-  height: 0.6rem;
-  accent-color: var(--primary);
-}
-.travel-packing-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  justify-content: space-between;
-}
-.travel-packing-toolbar [aria-pressed='true'] {
-  background: var(--primary);
-  color: white;
-}
-.travel-packing-grid {
-  display: grid;
-  gap: 0.75rem;
-}
-.travel-pack-row[data-packed='true'] {
-  background: var(--soft);
-  border-color: var(--primary);
-}
-.travel-empty {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px dashed var(--border);
-  border-radius: 1rem;
+.travel-day small {
   color: var(--muted);
 }
-.travel-empty svg {
-  flex-shrink: 0;
+.travel-summary h2,
+.travel-summary .trip-label button {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 0;
+}
+.travel-day-heading h2 {
+  margin: 0 0 4px;
+}
+.trip-thumbs {
+  display: flex;
+  gap: 6px;
+}
+.trip-thumbs img {
+  width: 22%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: var(--background);
+  border-radius: 10px;
 }
 .travel-selected {
   display: flex;
@@ -318,26 +353,150 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.travel-form-section {
-  background: var(--surface);
+
+.trip-editor {
+  gap: 12px;
+}
+.travel-page .trip-basics {
+  gap: 10px;
+  padding-top: 6px;
+}
+.travel-page .trip-options {
+  padding-block: 0;
+}
+.trip-options > details + details {
+  border-top: 1px solid var(--border);
+}
+.trip-options > details[open] {
+  padding-bottom: 16px;
+}
+.trip-options > details > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 50px;
+  font-size: 15px;
+  list-style: none;
+}
+.trip-options summary::-webkit-details-marker {
+  display: none;
+}
+.trip-options summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  transform: rotate(45deg);
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 4px 4px;
+}
+.trip-options details[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 8px;
+}
+.trip-options summary span {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 48%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.trip-options p {
+  font-size: 14px;
+  margin: 4px 0 10px;
+  color: var(--muted);
+}
+.trip-draft,
+.trip-label,
+.trip-search,
+.trip-city,
+.trip-matches button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.trip-draft {
+  margin-top: -8px;
+}
+.trip-draft small,
+.trip-city span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.trip-city {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  color: var(--primary);
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px;
+}
+.trip-label button,
+.trip-draft button,
+.trip-matches button {
+  background: transparent;
+  border: none;
+  min-height: 44px;
+  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.trip-draft button {
+  color: var(--muted);
+}
+.trip-matches button {
+  display: flex;
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+}
+.trip-search button {
+  padding-inline: 12px;
+  flex-shrink: 0;
+}
+.trip-editor .trip-occasion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.trip-occasion select {
+  max-width: 55%;
+}
+.trip-basics .travel-two {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.trip-basics input[type='date'] {
+  appearance: none;
+  min-height: 46px;
+  padding: 8px;
+}
+.trip-basics .trip-destination .travel-two {
+  grid-template-columns: 1fr 1fr;
 }
 .travel-editor-footer {
   position: sticky;
   bottom: 1rem;
   z-index: 4;
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  box-shadow: 0 4px 18px #0000000f;
+  padding-block: 10px;
+  background: var(--background);
+  border-top: 1px solid var(--border);
 }
-.travel-editor-footer small {
-  color: var(--muted);
+.travel-editor-footer button {
+  font-size: 15px;
 }
+.travel-fields [role='alert'],
 .travel-fields :is(input, select, textarea, summary, button) {
-  scroll-margin-block: 1rem 13rem;
+  scroll-margin-block: 5rem 11rem;
 }
 .travel-outfit .garment-image-fallback {
   aspect-ratio: 1;
@@ -351,26 +510,61 @@
   font-size: 0.75rem;
 }
 @media (min-width: 1000px) {
-  .travel-days,
   .travel-packing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
   .travel-editor-footer {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: var(--nav-height);
   }
-  .travel-editor-footer .travel-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
+}
+@media (max-width: 360px) {
+  .travel-editor-footer button,
+  .travel-jumps button {
+    font-size: 14px;
+    padding-inline: 6px;
   }
-  .travel-editor-footer button:first-child {
-    grid-column: 1 / -1;
+  .trip-options > details > summary {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .trip-basics input[type='date'] {
+    font-size: 15px;
   }
 }
 @media (max-height: 500px) {
   .travel-editor-footer {
     position: static;
   }
+}
+.travel-page .trip-occasion select,
+.trip-search input,
+.trip-basics input,
+.trip-basics select {
+  margin: 0;
+}
+.trip-editor .trip-occasion {
+  margin-bottom: 0;
+}
+.trip-day-tabs button {
+  white-space: nowrap;
+}
+.trip-editor .trip-basics label {
+  margin: 0;
+}
+.trip-basics .trip-occasion select {
+  flex: 1;
+}
+
+.trip-guidance {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.trip-guidance > p {
+  margin: 0;
+}
+.trip-guidance .more-details {
+  margin-top: 10px;
 }

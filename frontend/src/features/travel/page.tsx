@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
-import { Luggage, Plus } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router'
+import { PageHeader } from '../../components/ui/page-header'
+import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
 import { waitForSheetCleanup } from '../../components/ui/sheet-history'
@@ -19,6 +20,7 @@ import {
   sendOperation,
   terminal,
   type Operation,
+  type Travel,
 } from './api'
 import './travel.css'
 
@@ -26,8 +28,11 @@ export function TravelPage() {
   const { planId } = useParams()
   const navigate = useNavigate()
   const cache = useQueryClient()
-  const [editing, setEditing] = useState(false)
-  const [editorVersion, setEditorVersion] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const editRequested = params.get('edit') === '1'
+  const [generating, setGenerating] = useState(false)
+
   const [deleting, setDeleting] = useState(false)
   const [deletedId, setDeletedId] = useState<string>()
   const deleted = !!planId && planId === deletedId
@@ -36,6 +41,13 @@ export function TravelPage() {
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(pendingOperation)
   const lock = useRef(false)
+  const activePage = useRef<string | null>(location.key)
+  useEffect(() => {
+    activePage.current = location.key
+    return () => {
+      activePage.current = null
+    }
+  }, [location.key])
   const feedback = useRef<HTMLParagraphElement>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
   const list = useInfiniteQuery({
@@ -64,13 +76,14 @@ export function TravelPage() {
     }
   }, [job.data?.status, cache, planId])
   useEffect(() => {
-    setEditing(false)
-    setError('')
+    setError(location.state?.travelError ?? '')
+    if (location.state?.travelError)
+      void navigate(location.pathname, { replace: true, state: null })
     setNotice('')
-  }, [planId])
+  }, [planId, editRequested])
   useEffect(() => {
-    if (error || notice) feedback.current?.focus()
-  }, [error, notice])
+    if (error && !deleting) feedback.current?.focus()
+  }, [error, deleting])
   useEffect(() => {
     if (!deleted || deleting) return
     // Closing the confirmation pops its own history entry before replacing the deleted detail.
@@ -82,15 +95,36 @@ export function TravelPage() {
       cancelled = true
     }
   }, [deleted, deleting, navigate])
-  async function execute(op: Operation) {
+  async function execute(op: Operation, generate = false) {
+    let saved: Travel | undefined
     if (lock.current) return false
     lock.current = true
     setBusy(true)
+    setGenerating(generate)
     setError('')
     setNotice('')
     try {
       const result = await sendOperation(op)
       setPending(null)
+      if ('id' in result && op.method !== 'DELETE' && !op.path.endsWith('/packing')) {
+        saved = result
+        localStorage.removeItem(`wardrobe.travel.draft:${op.method === 'POST' ? 'new' : saved.id}`)
+        cache.setQueryData(['travel', saved.id], saved)
+        void cache.invalidateQueries({ queryKey: ['travel-list'], refetchType: 'none' })
+        // Only an explicit combined action can start a job. Restoring a save never does.
+        if (activePage.current !== location.key) return true
+        if (generate) {
+          const accepted = await sendOperation(
+            operation(`/travel-plans/${saved.id}/generate`, { expected_version: saved.version }),
+          )
+          if ('job_id' in accepted)
+            cache.setQueryData(['travel', saved.id], { ...saved, current_job_id: accepted.job_id })
+        }
+        void cache.invalidateQueries({ queryKey: ['travel', saved.id] })
+        if (activePage.current === location.key)
+          void navigate(`/collections/travel/${saved.id}`, { replace: editRequested })
+        return true
+      }
       if (op.method === 'DELETE' && 'id' in result) {
         setDeletedId(result.id)
         setDeleting(false)
@@ -98,43 +132,62 @@ export function TravelPage() {
         await cache.invalidateQueries({ queryKey: ['travel-list'] })
         return true
       }
-      await cache.invalidateQueries({ queryKey: ['travel'] })
-      await cache.invalidateQueries({ queryKey: ['travel-list'] })
+      if ('id' in result) cache.setQueryData(['travel', result.id], result)
+      else await cache.invalidateQueries({ queryKey: ['travel'] })
+      void cache.invalidateQueries({ queryKey: ['travel-list'], refetchType: 'none' })
       if ('wear_record_id' in result) {
         await cache.invalidateQueries({ queryKey: ['wears'] })
         await cache.invalidateQueries({ queryKey: ['history'] })
         setNotice('已记录到穿着日历。')
-      } else if ('job_id' in result) setNotice('已开始规划，可稍后回来查看。')
-      else if (!op.path.endsWith('/packing')) {
-        localStorage.removeItem(`wardrobe.travel.draft:${planId ?? 'new'}`)
-        setEditing(false)
-        if (!planId) navigate(`/collections/travel/${result.id}`)
-        setNotice('已保存。')
       }
       return true
     } catch (e) {
+      const message = e instanceof Error ? e.message : '操作失败，请重试'
       setPending(pendingOperation())
-      setError(e instanceof Error ? e.message : '操作失败，请重试')
+      if (saved && activePage.current === location.key) {
+        const travelError = '行程已保存。搭配生成未确认，' + message
+        setError(travelError)
+        void navigate(`/collections/travel/${saved.id}`, {
+          replace: editRequested,
+          state: { travelError },
+        })
+      } else setError(message)
       return false
     } finally {
       setBusy(false)
+      setGenerating(false)
       lock.current = false
     }
   }
   const blocked = busy || !!pending || deleted
+  const failure = job.data?.status === 'failed' ? job.data.error?.code : undefined
+  const repeatLimit = failure === 'TRAVEL_REPEAT_LIMIT'
+  const needClothes = failure === 'INSUFFICIENT_WARDROBE'
+  const empty = !planId && list.isSuccess && list.data.pages[0]?.length === 0
+  const editing = (editRequested && (!planId || (!!plan.data && !running))) || (empty && !pending)
+  const changed =
+    plan.data?.revision &&
+    JSON.stringify(plan.data.draft) !== JSON.stringify(plan.data.revision.request)
+  const backTo =
+    editRequested && planId
+      ? `/collections/travel/${planId}`
+      : planId || (editRequested && !empty)
+        ? '/collections/travel'
+        : '/collections'
+  const backLabel =
+    backTo === '/collections'
+      ? '返回穿搭记录'
+      : editRequested && planId
+        ? '返回旅行计划'
+        : '返回全部旅行计划'
   return (
-    <section className="travel-page">
-      <Link className="text-link" to={planId ? '/collections/travel' : '/collections'}>
-        ← {planId ? '全部旅行计划' : '穿搭记录'}
-      </Link>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">TRAVEL CAPSULE</span>
-          <h1>{plan.data?.draft.name ?? '旅行胶囊衣橱'}</h1>
-          {!planId && <p>少带一些，穿得合适。</p>}
-        </div>
-        <Luggage aria-hidden="true" size={32} />
-      </div>
+    <section className="travel-page subpage">
+      <PageHeader
+        title={editing && planId ? '编辑行程' : (plan.data?.draft.name ?? '旅行胶囊衣橱')}
+        backTo={backTo}
+        backLabel={backLabel}
+        backInHistory={editRequested && !!location.state?.travelEditor}
+      />
       {(error || notice) && (
         <p
           tabIndex={-1}
@@ -145,7 +198,7 @@ export function TravelPage() {
           {error || notice}
         </p>
       )}
-      {pending && (
+      {pending && !busy && (
         <div className="notice">
           <h2>上次操作结果尚未确认</h2>
           <p>重发可继续上次操作，不会重复保存或生成。</p>
@@ -163,6 +216,7 @@ export function TravelPage() {
                   return
                 }
                 forgetOperation()
+                setError('')
                 setPending(null)
                 setNotice('状态已更新，请核对。')
               }}
@@ -181,14 +235,17 @@ export function TravelPage() {
       )}
       {!planId && !editing && (
         <>
-          <div className="travel-intro panel">
-            <h2>安排旅途穿搭</h2>
-            <p>规划 1～7 天搭配，整理一份行李清单。</p>
-            <Button disabled={blocked} onClick={() => setEditing(true)}>
+          {!list.isPending && !pending && (
+            <Button
+              disabled={blocked}
+              onClick={() => setParams({ edit: '1' }, { state: { travelEditor: true } })}
+            >
               <Plus size={18} aria-hidden="true" />
-              新建旅行计划
+              {localStorage.getItem('wardrobe.travel.draft:new')
+                ? '继续未完成的行程'
+                : '新建旅行计划'}
             </Button>
-          </div>
+          )}
           {list.isPending && <p role="status">正在读取旅行计划…</p>}
           {list.error && (
             <p role="alert">
@@ -196,30 +253,43 @@ export function TravelPage() {
               <Button onClick={() => void list.refetch()}>重试列表</Button>
             </p>
           )}
-          {list.data?.pages.flat().length === 0 && (
-            <p className="travel-empty">还没有旅行计划，先新建一个吧。</p>
-          )}
           <div className="travel-list">
             {list.data?.pages.flat().map((p) => (
-              <Link
-                className="panel travel-list-card"
-                key={p.id}
-                to={`/collections/travel/${p.id}`}
-              >
-                <span className="eyebrow">
-                  {p.draft.city.name} · {p.draft.days.length} 天
-                </span>
-                <h2>{p.draft.name}</h2>
-                <p>
-                  {p.draft.days[0].date} — {p.draft.days.at(-1)?.date}
-                </p>
-                <strong>
-                  {p.revision
-                    ? `${p.packing.length} 件行李 · 已收拾 ${p.packing.filter((i) => i.packed).length} 件`
-                    : '已保存条件 · 尚未生成'}
-                </strong>
-                <span>查看计划 →</span>
-              </Link>
+              <article key={p.id} className="panel travel-list-card">
+                <Link className="trip-open" to={`/collections/travel/${p.id}`}>
+                  {p.revision && (
+                    <div className="trip-thumbs">
+                      {p.packing
+                        .slice(0, 4)
+                        .map(
+                          (item) =>
+                            item.item.image_url && (
+                              <img
+                                key={item.garment_id}
+                                src={item.item.image_url}
+                                alt=""
+                                loading="lazy"
+                              />
+                            ),
+                        )}
+                    </div>
+                  )}
+                  <h2>{p.draft.name}</h2>
+                  <p>
+                    {p.draft.days[0].date} — {p.draft.days.at(-1)?.date}
+                  </p>
+                </Link>
+                {p.revision ? (
+                  <Link className="trip-pack-link" to={`/collections/travel/${p.id}?view=packing`}>
+                    <span>行李清单</span>
+                    <span>
+                      已收拾 {p.packing.filter((i) => i.packed).length} / {p.packing.length} 件 →
+                    </span>
+                  </Link>
+                ) : (
+                  <span className="muted">已保存 · 待生成搭配</span>
+                )}
+              </article>
             ))}
           </div>
           {list.hasNextPage && (
@@ -230,60 +300,105 @@ export function TravelPage() {
         </>
       )}
       {editing && (
-        <div className="panel">
-          <h2>{planId ? '编辑行程条件' : '创建旅行计划'}</h2>
-          <TravelEditor
-            id={planId ?? 'new'}
-            value={plan.data?.draft}
-            busy={blocked}
-            onClose={() => setEditing(false)}
-            onSave={async (data) => {
-              await execute(
-                operation(
-                  `/travel-plans${planId ? `/${planId}` : ''}`,
-                  planId ? { ...data, expected_version: editorVersion } : data,
-                  planId ? 'PATCH' : 'POST',
-                ),
-              )
-            }}
-          />
-        </div>
+        <TravelEditor
+          key={planId ?? 'new'}
+          id={planId ?? 'new'}
+          value={plan.data?.draft}
+          version={plan.data?.version}
+          busy={blocked}
+          generating={generating}
+          focusRepeat={!!location.state?.focusRepeat}
+          onSave={async (data, generate, version) => {
+            await execute(
+              operation(
+                `/travel-plans${planId ? `/${planId}` : ''}`,
+                planId ? { ...data, expected_version: version } : data,
+                planId ? 'PATCH' : 'POST',
+              ),
+              generate,
+            )
+          }}
+        />
       )}
-      {plan.data && !editing && (
-        <>
-          <TravelSummary draft={plan.data.draft} />
-          <div className="travel-actions">
-            <Button
-              disabled={blocked || running}
-              onClick={() =>
-                void execute(
-                  operation(`/travel-plans/${planId}/generate`, {
-                    expected_version: plan.data!.version,
-                  }),
-                )
-              }
-            >
-              {plan.data.revision ? '重新生成完整计划' : '生成旅行计划'}
-            </Button>
+      {plan.data && !editing && !deleted && (
+        <TravelResults
+          key={plan.data.id}
+          plan={plan.data}
+          changed={!!changed}
+          busy={blocked || running}
+          submitting={busy}
+          onAction={(action, body) => execute(operation(`/travel-plans/${planId}/${action}`, body))}
+        >
+          <TravelSummary
+            draft={plan.data.draft}
+            disabled={blocked || running}
+            onEdit={() => setParams({ edit: '1' }, { state: { travelEditor: true } })}
+          >
+            {plan.data.revision && !changed && !running && (
+              <Button
+                disabled={blocked}
+                variant="outline"
+                onClick={() =>
+                  void execute(
+                    operation(`/travel-plans/${planId}/generate`, {
+                      expected_version: plan.data!.version,
+                    }),
+                  )
+                }
+              >
+                重新生成完整计划
+              </Button>
+            )}
             <Button
               variant="outline"
-              disabled={blocked || running}
-              onClick={() => {
-                setEditorVersion(plan.data!.version)
-                setEditing(true)
-              }}
-            >
-              编辑行程
-            </Button>
-            <Button
-              variant="outline"
+              className="trip-delete button-danger"
               disabled={blocked || running}
               ref={deleteTrigger}
               onClick={() => setDeleting(true)}
             >
               删除计划
             </Button>
-          </div>
+          </TravelSummary>
+          {job.data && ['failed', 'interrupted', 'cancelled'].includes(job.data.status) && (
+            <p role="alert" className="notice">
+              {job.data.error?.message ?? '任务已取消'}。
+              {plan.data.revision ? '已保留原方案。' : '行程已保存。'}
+            </p>
+          )}
+          {!running && (!plan.data.revision || changed || repeatLimit || needClothes) && (
+            <div className="action-grid">
+              {repeatLimit && (
+                <Button
+                  disabled={blocked}
+                  onClick={() =>
+                    setParams({ edit: '1' }, { state: { travelEditor: true, focusRepeat: true } })
+                  }
+                >
+                  调整重复穿设置
+                </Button>
+              )}
+              {needClothes && (
+                <Link className="button button-primary" to="/wardrobe">
+                  查看衣橱
+                </Link>
+              )}
+              {(!plan.data.revision || changed) && (
+                <Button
+                  variant={repeatLimit || needClothes ? 'outline' : 'default'}
+                  disabled={blocked}
+                  onClick={() =>
+                    void execute(
+                      operation(`/travel-plans/${planId}/generate`, {
+                        expected_version: plan.data!.version,
+                      }),
+                    )
+                  }
+                >
+                  {changed ? '按新行程重新生成' : '生成旅行计划'}
+                </Button>
+              )}
+            </div>
+          )}
           {running && (
             <div role="status" className="notice">
               {job.error ? '正在重新连接，不会重复生成。' : '正在规划或核对行程…'}
@@ -306,27 +421,11 @@ export function TravelPage() {
               </Button>
             </div>
           )}
-          {job.data && ['failed', 'interrupted', 'cancelled'].includes(job.data.status) && (
-            <p role="alert" className="notice">
-              本次计划未完成：{job.data.error?.message ?? '任务已取消'}
-              。原方案已保留，可修改条件后重试。
-            </p>
-          )}
-          <TravelResults
-            key={plan.data.id}
-            plan={plan.data}
-            busy={blocked || running}
-            submitting={busy}
-            onAction={(action, body) =>
-              execute(operation(`/travel-plans/${planId}/${action}`, body))
-            }
-          />
-        </>
+        </TravelResults>
       )}
       <Sheet
         finalFocus={deleteTrigger}
         title="删除旅行计划？"
-        trigger={<span hidden />}
         open={deleting}
         onOpenChange={(open) => {
           if (!busy) setDeleting(open)
@@ -343,6 +442,7 @@ export function TravelPage() {
             保留计划
           </Button>
           <Button
+            className="button-danger"
             disabled={blocked}
             onClick={() =>
               void execute(

@@ -78,6 +78,16 @@ def test_preferences_versions_idempotency_and_unknown(clean_db: None) -> None:
     )
 
 
+def test_concurrent_first_reads_initialize_one_profile(clean_db: None) -> None:
+    reset_profile()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(preferences) for _ in range(4)]
+        initial = [future.result() for future in futures]
+    assert initial[0].version == 1 and all(value == initial[0] for value in initial)
+    with session_factory()() as db:
+        assert len(db.scalars(select(Profile)).all()) == 1
+
+
 def test_concurrent_preferences_do_not_overwrite(clean_db: None) -> None:
     reset_profile()
     before = preferences()

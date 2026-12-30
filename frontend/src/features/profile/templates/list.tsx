@@ -61,7 +61,7 @@ export function TemplateList({
           {discarding ? (
             <div className="template-discard" role="group" aria-label="放弃草稿确认">
               <p>放弃后无法找回这些编辑；已保存的模板保持。</p>
-              <div className="template-management">
+              <div className="template-management action-grid">
                 <Button
                   ref={cancelDiscard}
                   variant="outline"
@@ -76,6 +76,7 @@ export function TemplateList({
                   保留草稿
                 </Button>
                 <Button
+                  className="button-danger"
                   disabled={busy}
                   onClick={() => {
                     setDiscarding(false)
@@ -90,7 +91,7 @@ export function TemplateList({
               </div>
             </div>
           ) : (
-            <div className="template-management">
+            <div className="template-management action-grid">
               <Button variant="outline" disabled={busy} onClick={onResume}>
                 继续编辑草稿
               </Button>
@@ -107,30 +108,32 @@ export function TemplateList({
           )}
         </section>
       )}
-      <div className="template-search">
-        <label>
-          搜索模板
-          <input
-            ref={searchInput}
-            type="search"
-            value={search}
-            placeholder="输入模板名称"
-            onChange={(e) => onSearch(e.target.value)}
-          />
-        </label>
-        {search && (
-          <Button
-            variant="outline"
-            className="template-quiet"
-            onClick={() => {
-              onSearch('')
-              searchInput.current?.focus()
-            }}
-          >
-            清空搜索
-          </Button>
-        )}
-      </div>
+      {(!!rows?.length || !!search) && (
+        <div className="template-search">
+          <label>
+            搜索模板
+            <input
+              ref={searchInput}
+              type="search"
+              value={search}
+              placeholder="输入模板名称"
+              onChange={(e) => onSearch(e.target.value)}
+            />
+          </label>
+          {search && (
+            <Button
+              variant="outline"
+              className="template-quiet"
+              onClick={() => {
+                onSearch('')
+                searchInput.current?.focus()
+              }}
+            >
+              清空搜索
+            </Button>
+          )}
+        </div>
+      )}
       {search && rows && (
         <p className="form-hint" role="status">
           找到 {matches?.length} 个模板
@@ -176,10 +179,7 @@ export function TemplateList({
       })}
       {!loading && !error && matches?.length === 0 && (
         <div className="template-empty">
-          <p>
-            {search ? '没有匹配模板，试试其他关键词。' : '还没有模板。可先将当前条件保存下来。'}
-          </p>
-          <span>场合、风格、标签、补充要求和轮换模式可以一起复用。</span>
+          <p>{search ? '没有匹配的模板' : '还没有模板，可保存当前条件。'}</p>
         </div>
       )}
     </div>

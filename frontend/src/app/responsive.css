@@ -78,9 +78,6 @@
     padding: 20px;
     border-radius: 16px;
   }
-  .service-grid {
-    grid-template-columns: 1fr;
-  }
   input,
   select,
   textarea {

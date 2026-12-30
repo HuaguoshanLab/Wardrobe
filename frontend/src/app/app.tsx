@@ -117,25 +117,15 @@ function Shell() {
   )
 }
 
-function Planned({ title, description }: { title: string; description: string }) {
+function NotFound() {
   return (
-    <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">PAGE NOT FOUND</span>
-          <h1>{title}</h1>
-          <p>{description}</p>
-        </div>
-      </div>
-      <section className="panel planned">
-        <Shirt size={40} strokeWidth={1} />
-        <h2>这个页面不存在</h2>
-        <p>链接可能已失效，请通过导航返回衣橱或今日穿搭。</p>
-        <Link to="/" className="text-link">
-          返回今日穿搭 <ArrowUpRight size={16} />
-        </Link>
-      </section>
-    </>
+    <section className="panel planned">
+      <Shirt size={40} strokeWidth={1} aria-hidden="true" />
+      <h1>页面不存在</h1>
+      <Link to="/" className="text-link">
+        返回今日穿搭 <ArrowUpRight size={16} aria-hidden="true" />
+      </Link>
+    </section>
   )
 }
 
@@ -281,7 +271,7 @@ export const router = createBrowserRouter([
           Component: (await import('../features/collections/revision')).RevisionPage,
         }),
       },
-      { path: '*', element: <Planned title="页面不存在" description="请通过导航进入已有页面。" /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ])

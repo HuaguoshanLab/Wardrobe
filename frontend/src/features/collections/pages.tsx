@@ -135,17 +135,10 @@ export function CollectionsPage() {
                   : '还没有收藏的搭配'
                 : date
                   ? '这天还没有穿着记录'
-                  : '第一套搭配，从今天开始'}
+                  : '还没有搭配'}
             </h2>
-            <p>
-              {onlyFavorites
-                ? date
-                  ? '试试关闭「只看收藏」。'
-                  : '点搭配上的爱心，方便下次找到它。'
-                : date
-                  ? '点「记穿着」挑选衣服，也可以从历史搭配中补记。'
-                  : '生成或手动保存的搭配会出现在这里。'}
-            </p>
+            {onlyFavorites && !date && <p>点爱心收藏搭配</p>}
+            {!onlyFavorites && date && <p>点「记穿着」或从历史搭配中补记</p>}
             {onlyFavorites ? (
               <Button variant="outline" onClick={filters.toggleFavorites}>
                 {date ? '查看当天全部穿着' : '查看全部搭配'}

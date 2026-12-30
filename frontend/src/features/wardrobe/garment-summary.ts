@@ -28,6 +28,6 @@ export function garmentSummary(item: Garment, fields: Fields = {}) {
     status:
       (state === 'retired' ? '已退出' : wearLabels[state]) +
       (item.is_demo && !name.includes('示例') ? ' · 示例' : ''),
-    seasons: item.seasons.map((s) => fields.seasons?.[s] ?? s).join('·') || '季节未标注',
+    seasons: item.seasons.map((s) => fields.seasons?.[s] ?? s).join('·'),
   }
 }

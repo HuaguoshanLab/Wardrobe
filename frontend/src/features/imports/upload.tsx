@@ -13,7 +13,8 @@ import { api } from '../../lib/http'
 import { operationId } from '../../lib/id'
 import { getCapabilities } from '../system/api'
 import { Sheet } from '../../components/ui/sheet'
-import { LeaveGuard } from './leave-guard'
+import '../../components/ui/file-picker.css'
+import { LeaveGuard } from '../../components/ui/leave-guard'
 import { FilePreview, fileIdentity, fileSize, selectFiles } from './file-preview'
 import { acceptedSchema } from './api'
 
@@ -28,11 +29,13 @@ function loadUpload() {
   }
 }
 export function ImportPage() {
+  const { state } = useLocation()
   const [pending, setPending] = useState(loadUpload)
   const [discardUpload, setDiscardUpload] = useState(false)
   const [kind, setKind] = useState<'photos' | 'excel'>(() => {
+    if (!pending) return state?.importSource === 'excel' ? 'excel' : 'photos'
     try {
-      return JSON.parse(loadUpload()?.signature ?? '{}').kind === 'excel' ? 'excel' : 'photos'
+      return JSON.parse(pending.signature).kind === 'excel' ? 'excel' : 'photos'
     } catch {
       return 'photos'
     }
@@ -42,20 +45,21 @@ export function ImportPage() {
   const [switchTo, setSwitchTo] = useState<'photos' | 'excel' | null>(null)
   const accepted = useRef(false)
   const navigate = useNavigate()
-  const origin = wardrobeReturn(useLocation().state)
+  const origin = wardrobeReturn(state)
   const reviewState = { fromUpload: true }
   const capability = useQuery({ queryKey: ['capabilities'], queryFn: getCapabilities })
   const recognitionUnknown = capability.isPending || capability.isError || !capability.data
   const recent = localStorage.getItem('wardrobe.recentImport')
+  const signature = JSON.stringify({
+    kind,
+    files: files.map((f) => [f.name, f.size, f.lastModified]),
+  })
+  const mismatch = !!pending && !!files.length && pending.signature !== signature
   const mutation = useMutation({
     mutationFn: async () => {
       if (kind === 'photos' && recognitionUnknown) {
         throw new Error('请先读取识别配置，再提交照片')
       }
-      const signature = JSON.stringify({
-        kind,
-        files: files.map((f) => [f.name, f.size, f.lastModified]),
-      })
       if (pending && pending.signature !== signature)
         throw new Error('请重新选择上次上传的同一组文件，或先放弃待确认上传')
       const key = pending?.key ?? operationId()
@@ -122,10 +126,12 @@ export function ImportPage() {
           </button>
         ))}
       </div>
-      {pending && (
+      {pending && !mutation.isPending && (
         <div className="notice">
           <p>
-            上次上传结果尚未确认。刷新不会自动上传；请选择同一组原文件并重试。文件顺序与上次保持一致。
+            {files.length
+              ? '请核对上次上传的文件和顺序。'
+              : '上次上传结果待确认，请按原顺序重选文件再试。'}
           </p>
           <button
             className="text-link"
@@ -136,13 +142,8 @@ export function ImportPage() {
           </button>
         </div>
       )}
-      <Sheet
-        title="放弃待确认上传？"
-        trigger={<span hidden />}
-        open={discardUpload}
-        onOpenChange={setDiscardUpload}
-      >
-        <p>原上传可能已经被服务器接收。放弃后再次上传可能创建新批次；请先检查上次审核结果。</p>
+      <Sheet title="放弃待确认上传？" open={discardUpload} onOpenChange={setDiscardUpload}>
+        <p>上次上传可能已成功，请先查看审核结果，以免重复上传。</p>
         <div className="actions">
           <Button onClick={() => setDiscardUpload(false)}>保留原请求</Button>
           <Button
@@ -203,33 +204,42 @@ export function ImportPage() {
                   key={fileIdentity(file)}
                   file={file}
                   disabled={mutation.isPending}
-                  onRemove={() => setFiles(files.filter((item) => item !== file))}
+                  onRemove={() => {
+                    setFiles(files.filter((item) => item !== file))
+                    setValidation('')
+                    mutation.reset()
+                  }}
                 />
               ))}
             </ul>
           </>
         )}
         {kind === 'photos' && <UploadGuidance kind={kind} capability={capability} />}
+        {mismatch && (
+          <p role="alert" className="error">
+            文件或顺序与上次不同，请按原顺序选择。
+          </p>
+        )}
         {(validation || mutation.error) && (
           <p role="alert" className="error">
             {validation || mutation.error?.message}
           </p>
         )}
-        {mutation.isError && (
-          <p>
-            上传结果尚未确认，请用同一组文件重试，避免重复创建批次。如需更换文件，请先放弃原上传。
-          </p>
-        )}
+        {mutation.isError && <p>请用原文件重试。如需换文件，请先放弃原上传。</p>}
         <div className="import-upload-submit">
           <p aria-live="polite">
-            {mutation.isPending ? '正在上传，请保持页面打开' : '检查并确认后才会加入衣橱。'}
+            {mutation.isPending ? '正在上传，请保持页面打开' : '确认后才入库。'}
           </p>
           <Button
             disabled={
-              !files.length || mutation.isPending || (kind === 'photos' && recognitionUnknown)
+              !files.length ||
+              mismatch ||
+              mutation.isPending ||
+              (kind === 'photos' && recognitionUnknown)
             }
             onClick={() => mutation.mutate()}
           >
+            <Upload size={17} aria-hidden="true" />
             {mutation.isPending
               ? '正在上传文件，请稍候…'
               : pending
@@ -250,7 +260,6 @@ export function ImportPage() {
       />
       <Sheet
         title="切换录入方式？"
-        trigger={<span hidden />}
         open={!!switchTo}
         onOpenChange={(open) => {
           if (!open) setSwitchTo(null)

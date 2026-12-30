@@ -24,7 +24,7 @@ export function FeedbackPreference({ text, blocked = false }: { text: string; bl
   return (
     <section className="feedback-preference">
       <h3>核对长期偏好</h3>
-      <p className="form-hint">编辑下方完整说明。只保存补充文字，其他偏好保持不变。</p>
+      <p className="form-hint">仅更新偏好补充，其他偏好不变。</p>
       {query.isPending && <p role="status">正在读取已有偏好…</p>}
       {query.error && (
         <p role="alert">
@@ -34,10 +34,12 @@ export function FeedbackPreference({ text, blocked = false }: { text: string; bl
       )}
       {!saved && query.data && (
         <>
-          <details className="feedback-existing">
-            <summary>查看原有补充</summary>
-            <p>{query.data.preferences.notes || '未填写'}</p>
-          </details>
+          {query.data.preferences.notes && (
+            <details className="feedback-existing">
+              <summary>查看原有补充</summary>
+              <p>{query.data.preferences.notes}</p>
+            </details>
+          )}
           <label>
             长期偏好补充
             <textarea
@@ -49,7 +51,7 @@ export function FeedbackPreference({ text, blocked = false }: { text: string; bl
             />
           </label>
           <p className={notes.length > 1000 ? 'error' : 'muted'}>
-            {notes.length} / 1000 字；超出时请编辑精简，不会截断原内容。
+            {notes.length} / 1000 字{notes.length > 1000 && '，请精简后保存'}
           </p>
           <Button
             disabled={blocked || op.busy || notes.length > 1000 || !notes.trim()}
@@ -60,7 +62,7 @@ export function FeedbackPreference({ text, blocked = false }: { text: string; bl
               })
             }
           >
-            确认保存长期偏好
+            {op.sending ? '正在保存…' : '确认保存长期偏好'}
           </Button>
           {op.error && (
             <Button

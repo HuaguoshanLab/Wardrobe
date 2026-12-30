@@ -4,7 +4,7 @@ import type { Revision } from '../outfits'
 import { SheetFooter } from '../../components/ui/sheet'
 import { Button } from '../../components/ui/button'
 import type { OperationController } from '../../lib/use-operation'
-import { today, type Favorite, type Wear, type History } from './api'
+import { isPastDay, today, type Favorite, type Wear, type History } from './api'
 import { RecordPreview } from './preview'
 
 export type RecordAction = { revision: Revision } & (
@@ -84,7 +84,7 @@ export function RecordActionForm({
           })
         break
       case 'wear':
-        if (!values.date || values.date > today()) return
+        if (!isPastDay(values.date)) return
         if (wear)
           op.send(`/wear-records/${wear.id}`, 'PATCH', {
             expected_version: wear.version,
@@ -122,7 +122,7 @@ export function RecordActionForm({
       <RecordPreview revision={action.revision} />
       {action.kind === 'favorite' && (
         <>
-          <p className="muted">收藏留住这套搭配，不会自动记录为穿过。</p>
+          <p className="muted">收藏不会记入穿着日历。</p>
           <label>
             收藏名称（选填）
             <input
@@ -136,10 +136,17 @@ export function RecordActionForm({
       )}
       {action.kind === 'wear' && (
         <>
-          <p className="muted">记录实际穿过的日期；同一天可以记录不同搭配。</p>
+          <p className="muted">同一天可记录多套搭配。</p>
           <label>
             实际穿着日期
-            <input {...register('date')} type="date" required max={today()} disabled={op.busy} />
+            <input
+              {...register('date')}
+              type="date"
+              required
+              min="1900-01-01"
+              max={today()}
+              disabled={op.busy}
+            />
           </label>
           <label>
             穿着备注（选填）
@@ -150,38 +157,27 @@ export function RecordActionForm({
               placeholder="穿起来的感受，或当天的小记"
             />
           </label>
-          {date > today() && (
+          {!isPastDay(date) && (
             <p className="error" role="alert">
-              实际穿着不能选择未来日期。
+              请选择今天或过去的日期。
             </p>
           )}
         </>
       )}
       {action.kind === 'remove-history' && (
-        <p>
-          只从历史列表移除，收藏、穿着记录和原始快照仍保留。如果这是当前选中的搭配，该选择也会清空，不会自动生成替代。
-        </p>
+        <p>仅从历史移除，保留收藏、穿着记录和原搭配。若已选用，将取消选用，不自动生成新搭配。</p>
       )}
       {action.kind === 'remove-favorite' && <p>取消收藏后，搭配历史和穿着记录仍会保留。</p>}
       {action.kind === 'remove-wear' && (
-        <p>
-          删除 {action.wear.worn_on}{' '}
-          的这条穿着记录及其穿后反馈；搭配历史、收藏和已独立保存的长期偏好仍会保留。
-        </p>
+        <p>删除 {action.wear.worn_on} 的穿着记录和反馈。历史、收藏和长期偏好保留。</p>
       )}
-      {action.kind === 'reuse' && (
-        <p>
-          将这套搭配带入新的搭配页面，并检查衣服当前是否可用。旧记录保持不变；此操作不会生成新搭配，也不会自动锁定单品。
-        </p>
-      )}
+      {action.kind === 'reuse' && <p>先检查单品是否可用。保留原记录，不自动生成或锁定。</p>}
       <SheetFooter>
         <Button
           form={formId}
           type="submit"
           className={destructive ? 'button-danger' : ''}
-          disabled={
-            op.busy || (edit && !isDirty) || (action.kind === 'wear' && (!date || date > today()))
-          }
+          disabled={op.busy || (edit && !isDirty) || (action.kind === 'wear' && !isPastDay(date))}
         >
           {op.sending
             ? '正在保存…'

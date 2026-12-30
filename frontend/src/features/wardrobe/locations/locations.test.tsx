@@ -130,7 +130,7 @@ it('a location query error can retry without erasing the location draft', async 
   expect(screen.getByLabelText('收纳位置')).toHaveValue('已有输入')
   fail = false
   await user.click(screen.getByRole('button', { name: '重新读取位置' }))
-  await screen.findByText('还没有已填写的位置，可直接输入新位置。')
+  await screen.findByText('暂无位置，可直接填写。')
   expect(change).not.toHaveBeenCalled()
 })
 

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
+from app.domain.outfit_explanations import condition_notes
 from app.schemas.outfits import Intent, OutfitContext, Proposal
 
 BODY_SLOTS = frozenset({"top", "bottom", "dress", "outerwear"})
@@ -59,13 +60,20 @@ def score(ids: list[UUID], context: OutfitContext, intent: Intent | None) -> tup
 
 
 def rank(
-    proposals: list[Proposal], context: OutfitContext, intent: Intent | None
+    proposals: list[Proposal],
+    context: OutfitContext,
+    intent: Intent | None,
+    candidates: dict[UUID, dict[str, JsonValue]],
 ) -> list[Proposal]:
-    if context.requirements.rotation_mode == "normal" or not context.rotation:
+    if len(proposals) < 2 or context.requirements.rotation_mode == "normal" or not context.rotation:
         return proposals
     # Conditions/completeness precede rotation. Stable ties preserve provider order.
     return sorted(
-        proposals, key=lambda p: (len(p.unmet_requirements), score(p.garment_ids, context, intent))
+        proposals,
+        key=lambda p: (
+            len(condition_notes([candidates[g] for g in p.garment_ids], context)),
+            score(p.garment_ids, context, intent),
+        ),
     )
 
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { guidanceSchema } from '../../lib/guidance'
 import type { components } from '../../generated/api'
 import { api } from '../../lib/http'
 import { requirementsSchema } from '../profile'
@@ -24,6 +25,7 @@ export const revisionSchema = z.object({
   unmet_requirements: z.array(z.string()),
   weather_snapshot: z.record(z.string(), z.json()),
   request_snapshot: z.record(z.string(), z.json()),
+  guidance: guidanceSchema.nullish(),
   provider_mode: z.string().nullable(),
   created_at: z.string(),
 }) satisfies z.ZodType<components['schemas']['RevisionView']>

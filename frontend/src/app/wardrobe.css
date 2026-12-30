@@ -137,16 +137,6 @@ input[type='checkbox'] {
   margin: 16px 0;
   color: #465d42;
 }
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.tag-list > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .muted {
   color: var(--muted);
   font-size: 13px;
@@ -177,13 +167,6 @@ input[type='checkbox'] {
     gap: 16px;
     flex-wrap: wrap;
   }
-}
-.tag-list button {
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: white;
 }
 
 .detail-saved {

@@ -20,7 +20,7 @@ export function FeedbackSuggestion({
   return (
     <section className="notice" aria-label="穿后反馈参考">
       {added ? (
-        <p role="status">穿后反馈已加入本次补充，可继续编辑。点击生成才会使用。</p>
+        <p role="status">穿后反馈已加入本次补充，生成前可修改。</p>
       ) : (
         <>
           <label>

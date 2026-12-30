@@ -65,12 +65,6 @@ p {
   border-radius: 18px;
   padding: 24px;
 }
-.service-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  margin-bottom: 24px;
-}
 .panel small,
 .panel p {
   color: var(--muted);
@@ -117,11 +111,7 @@ textarea::placeholder {
   color: #6e776f;
 }
 .actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 20px 0;
+  margin: 16px 0;
 }
 .button {
   display: inline-flex;
@@ -157,6 +147,11 @@ textarea::placeholder {
 .button:active:not(:disabled) {
   box-shadow: inset 0 0 0 2px #ffffff55;
 }
+.button-primary.button-danger:not(:disabled) {
+  background: var(--danger);
+  color: white;
+  border-color: var(--danger);
+}
 .button-danger {
   color: var(--danger);
   border-color: #c99b96;
@@ -172,18 +167,15 @@ textarea::placeholder {
 .error {
   color: var(--danger) !important;
 }
-.footnote {
-  font-size: 13px !important;
-  margin-top: 20px;
-}
 .planned {
   text-align: center;
   padding: 56px 24px;
 }
-.planned svg {
+.planned > svg {
   margin: 0 auto 20px;
   color: #547860;
 }
+.planned h1,
 .planned h2 {
   font-size: 22px;
 }
@@ -201,44 +193,6 @@ details[open] > summary {
 }
 .settings-section > summary {
   font-size: 18px;
-}
-.settings-section > .service-grid {
-  margin-top: 16px;
-}
-.loading-state {
-  padding: 24px;
-  border-radius: 12px;
-  background: var(--soft);
-  color: var(--muted);
-}
-.empty-state {
-  display: grid;
-  justify-items: center;
-  padding: 40px 20px;
-  text-align: center;
-  border: 1px dashed #9dad98;
-  border-radius: 16px;
-  background: #f6f8f2;
-}
-.empty-state svg {
-  color: #547860;
-  margin-bottom: 16px;
-}
-.empty-state p {
-  max-width: 36em;
-}
-.segmented-control {
-  display: inline-flex;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: #edf0e9;
-  margin-bottom: 24px;
-}
-.segmented-control .button-outline {
-  border-color: transparent;
-  background: transparent;
 }
 @media (hover: hover) {
   .button-primary:hover:not(:disabled) {

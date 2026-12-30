@@ -48,6 +48,8 @@ test('long names, nine items, suggestions and long notes remain accessible', asy
   page,
 }, info) => {
   const rev = revision(9)
+  const tip = '部分单品保暖程度未知，出门前留意气温。'
+  rev.guidance = { summary: '', attention: [tip] }
   rev.unmet_requirements = Array.from(
     { length: 12 },
     (_, i) => `提醒${i + 1}：${'待人工核对。'.repeat(12)}`,
@@ -65,6 +67,8 @@ test('long names, nine items, suggestions and long notes remain accessible', asy
   const audit = await mockAudit(page, rev)
   await page.goto('/')
   await expect(page.locator('.lookbook-piece')).toHaveCount(9)
+  await expect(page.getByText(tip)).toBeVisible()
+  await expect(page.getByText(/提醒12：/)).not.toBeVisible()
   await expect(page.locator('.lookbook-suggestions')).toContainText('未拥有建议')
   await expect(page.locator('.lookbook-warning')).toContainText('不可用')
   await page.locator('.piece-photo').first().click()
@@ -78,6 +82,13 @@ test('long names, nine items, suggestions and long notes remain accessible', asy
   await page.screenshot({ path: info.outputPath('nine-item-card.png') })
   await page.locator('.record-card-link').click()
   await expect(page.locator('.snapshot-piece')).toHaveCount(9)
+  await expect(page.getByText(tip)).toBeVisible()
+  const last = page.getByText(/提醒12：/)
+  await expect(last).not.toBeVisible()
+  await page.getByText('查看搭配依据').click()
+  await expect(last).toBeVisible()
+  await page.getByText('查看搭配依据').click()
+  await expect(last).not.toBeVisible()
   await page.locator('.snapshot-piece').first().click()
   await expect(page.getByRole('dialog')).toContainText(longNotes)
   await noOverflow(page)
@@ -223,3 +234,43 @@ test('unbroken 100-character garment name does not hide dialog controls', async 
   expect(audit.writes).toEqual([])
   expect(audit.errors).toEqual([])
 })
+
+for (const manual of [false, true]) {
+  test(`搭配详情操作对齐且可返回 · ${manual ? '手动已收藏' : '生成未收藏'}`, async ({ page }) => {
+    const rev = revision(4)
+    if (manual) rev.source = 'manual'
+    const audit = await mockAudit(page, rev, !manual)
+    await page.goto('/collections/' + rev.id)
+    const primary = page.locator('.record-detail-actions')
+    const secondary = page.locator('.record-secondary-actions')
+    const reuse = secondary.getByRole('button', { name: '以这套为基础搭配' })
+    await expect(
+      primary.getByRole('button', { name: manual ? '已收藏 · 改名' : '收藏这套' }),
+    ).toBeEnabled()
+    for (const width of [320, 393, 1280]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 852 })
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect(reuse).toBeInViewport({ ratio: 0.99 })
+      const [save, wear] = await primary
+        .getByRole('button')
+        .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
+      const box = (await reuse.boundingBox())!
+      expect(save.width).toBeCloseTo(wear.width, 0)
+      expect(box.x + box.width).toBeCloseTo(wear.right, 0)
+      expect(box.y - wear.bottom).toBeCloseTo(wear.left - save.right, 0)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      if (manual) {
+        const edit = (await secondary.getByRole('link').boundingBox())!
+        expect(edit.width).toBeCloseTo(box.width, 0)
+        expect(edit.y).toBe(box.y)
+      } else expect(box.x).toBeCloseTo(save.left, 0)
+      await noOverflow(page)
+    }
+    await reuse.click()
+    await expect(page.getByRole('dialog', { name: '以这套为基础搭配' })).toBeVisible()
+    await page.goBack()
+    await expect(reuse).toBeFocused()
+    expect(audit.writes).toEqual([])
+    expect(audit.errors).toEqual([])
+  })
+}

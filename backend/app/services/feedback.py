@@ -32,7 +32,8 @@ def view(record_id: UUID, row: WearFeedback | None) -> FeedbackView:
 
 def get_record(record_id: UUID) -> WearView:
     with session_factory()() as db:
-        return WearView.model_validate(wear_view(db, record(db, record_id)))
+        row = record(db, record_id)
+        return WearView.model_validate(wear_view(row, get_revision(db, row.revision_id)))
 
 
 def get(record_id: UUID) -> FeedbackView:

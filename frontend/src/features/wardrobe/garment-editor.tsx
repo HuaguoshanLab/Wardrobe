@@ -114,19 +114,15 @@ export function GarmentEditor({
           {single('warmth', '保暖程度')}
         </div>
       </section>
-      <section>
-        {!compact && <h2>我的标签</h2>}
-        {multiple(
-          'custom_tag_ids',
-          '自定义标签',
-          Object.fromEntries((tags.data ?? []).map((tag) => [tag.id, tag.name])),
-        )}
-        {tags.data?.length === 0 && (
-          <p className="muted">
-            {compact ? '可在衣橱「工具」中添加标签。' : '还没有标签，可在衣橱顶部管理标签。'}
-          </p>
-        )}
-      </section>
+      {!!tags.data?.length && (
+        <section>
+          {multiple(
+            'custom_tag_ids',
+            '自定义标签',
+            Object.fromEntries(tags.data.map((tag) => [tag.id, tag.name])),
+          )}
+        </section>
+      )}
     </>
   )
   const colors = multiple('color_codes', '颜色', taxonomy.data?.fields.color_codes ?? {})
@@ -145,7 +141,7 @@ export function GarmentEditor({
         onSave()
       })}
     >
-      {!compact && <p className="muted">品类必填；其他属性留空表示未知。</p>}
+      {!compact && <p className="muted">品类必填，其余可留空。</p>}
       {(taxonomy.error || tags.error) && (
         <p role="alert" className="error">
           部分选项读取失败。
@@ -201,7 +197,7 @@ export function GarmentEditor({
               {occasions}
             </EditorGroup>
             <EditorGroup
-              title="材质、保暖与标签"
+              title={tags.data?.length ? '材质、保暖与标签' : '材质与保暖'}
               summary={[
                 ...(['material', 'thickness', 'warmth'] as const).map(
                   (k) => values[k] && taxonomy.data?.fields[k]?.[values[k]],
@@ -232,7 +228,7 @@ export function GarmentEditor({
             {validation}
           </small>
         )}
-        <div className="editor-save-bar">
+        <div className="editor-save-bar action-grid">
           <Button variant="outline" disabled={busy && !compact?.pending} onClick={onCancel}>
             取消编辑
           </Button>

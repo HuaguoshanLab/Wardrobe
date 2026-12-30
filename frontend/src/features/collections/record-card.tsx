@@ -76,6 +76,7 @@ export function RecordCard({
               ...(favorite ? { favorite } : {}),
             } as RecordAction)
           }
+          aria-pressed={!!favorite}
           aria-label={favorite ? '取消收藏这套' : '收藏这套'}
         >
           <Heart size={17} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />

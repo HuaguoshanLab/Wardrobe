@@ -14,6 +14,7 @@ from app.providers import qwen
 from app.providers.outfit_fake import fake_intent, fake_outfits
 from app.schemas.outfits import Intent, OutfitContext
 from app.services.jobs import append_event, get_job
+from app.services.model_calls import saved_response
 
 
 def model_call(
@@ -31,15 +32,10 @@ def model_call(
     with session_factory().begin() as db:
         job = get_job(db, job_id, lock=True)
         check_lease(job, token)
-        old = db.get(ModelCall, (job_id, step, attempt))
-        if old:
-            if old.response is not None:
-                with observation("model.response_reused", fields={"step": step, "reused": True}):
-                    pass
-                return old.response
-            if old.state == "invalid":
-                raise AppError("INVALID_MODEL_OUTPUT", "模型响应格式无效")
-            raise AppError("CALL_RESULT_UNKNOWN", "已有调用结果未知，不自动重发")
+        old = saved_response(db, job_id, step, attempt)
+        if old is not None:
+            with observation("model.response_reused", fields={"step": step, "reused": True}):
+                return old
         if (
             job.input_snapshot["provider_mode"] == "qwen"
             and job.input_snapshot.get("prompt_version") != qwen.PROMPT_VERSION
@@ -70,7 +66,7 @@ def model_call(
                     fake_intent(context, message)
                     if step == "intent"
                     else fake_outfits(context, intent)
-                ).model_dump(mode="json")
+                ).model_dump(mode="json", exclude_unset=True)
         else:
             required, excluded = (
                 target_constraints(context, intent)

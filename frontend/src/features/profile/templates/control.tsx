@@ -32,7 +32,7 @@ export function TemplateControl({
   context,
 }: {
   values: Requirements
-  onApply: (r: Requirements) => void
+  onApply: (r: Requirements) => boolean
   taxonomy: Vocabulary
   tags: Tag[]
   disabled: boolean
@@ -138,8 +138,8 @@ export function TemplateControl({
         setMessage('模板已变化，请重新核对后选用。')
         return
       }
-      onApply({ ...values, ...fields.data })
-      setNotice(`已选用“${selected.name}”，请核对天气后再生成。`)
+      const weatherReady = onApply({ ...values, ...fields.data })
+      setNotice(`已选用“${selected.name}”${weatherReady ? '。' : '，请核对天气后再生成。'}`)
       applied.current = true
       setSelected(null)
       setOpen(false)
@@ -176,9 +176,6 @@ export function TemplateControl({
         }
       >
         <div className="template-panel" ref={panel} aria-busy={busy}>
-          {stage === 'list' && (
-            <p className="form-hint">把常用条件存下来，下次选用后核对天气再生成。</p>
-          )}
           {message && (
             <p role="status" className="notice">
               {message}
@@ -194,7 +191,7 @@ export function TemplateControl({
               <h3 tabIndex={-1} data-template-heading>
                 确认上次模板操作
               </h3>
-              <p>上次操作结果尚未确认。刷新不会自动重发，重试会沿用原操作。</p>
+              <p>结果待确认，刷新不会重发。</p>
               <div className="template-recovery-actions">
                 <Button disabled={busy} onClick={() => void write(pending)}>
                   重发原模板操作

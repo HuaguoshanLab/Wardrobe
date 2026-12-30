@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.db.models import Job
 from app.db.session import session_factory
-from app.db.wardrobe import Garment, ImportBatch, ImportRow
+from app.db.wardrobe import Garment, ImportBatch, ImportRow, MediaAsset
 from app.domain.taxonomy import attribute_errors
 from app.schemas.wardrobe import (
     BatchView,
@@ -20,7 +21,9 @@ from app.schemas.wardrobe import (
 )
 from app.services import import_details
 from app.services.operations import owner_id, receipt, save_receipt
-from app.services.wardrobe import asset, image_url, validate_attributes
+from app.services.wardrobe import existing_tag_ids, image_url, require_asset, validate_attributes
+
+STEPS = ("conversion", "analysis", "cutout")
 
 
 def find_batch(db: Session, batch_id: UUID) -> ImportBatch:
@@ -41,11 +44,58 @@ def find_row(db: Session, batch_id: UUID, row_id: UUID, *, lock: bool = False) -
 
 
 def view_row(db: Session, row: ImportRow) -> RowView:
-    draft = ImportDraft.model_validate(row.draft)
+    # Editing and confirmation always check current data within the write transaction.
+    return _views(db, [row])[0]
+
+
+def _views(db: Session, rows: Sequence[ImportRow]) -> list[RowView]:
+    drafts = [ImportDraft.model_validate(row.draft) for row in rows]
+    media_ids = {row.image_asset_id for row in rows if row.image_asset_id}
+    media = (
+        {m.id: m for m in db.scalars(select(MediaAsset).where(MediaAsset.id.in_(media_ids)))}
+        if media_ids
+        else {}
+    )
+    tags = existing_tag_ids(db, {tag for draft in drafts for tag in draft.custom_tag_ids})
+    inactive = import_details.inactive_subtypes(db, drafts)
+    job_ids = {
+        UUID(str(row.step_jobs[step]))
+        for row in rows
+        for step in STEPS
+        if getattr(row, f"{step}_status") in ("queued", "running") and row.step_jobs.get(step)
+    }
+    statuses = (
+        {
+            job_id: status
+            for job_id, status in db.execute(select(Job.id, Job.status).where(Job.id.in_(job_ids)))
+        }
+        if job_ids
+        else {}
+    )
+    return [
+        _row_view(
+            row,
+            draft,
+            require_asset(media.get(row.image_asset_id)) if row.image_asset_id else None,
+            tags,
+            inactive,
+            statuses,
+        )
+        for row, draft in zip(rows, drafts, strict=True)
+    ]
+
+
+def _row_view(
+    row: ImportRow,
+    draft: ImportDraft,
+    media: MediaAsset | None,
+    tag_ids: set[UUID],
+    inactive: set[tuple[str, str]],
+    statuses: dict[UUID, str],
+) -> RowView:
     attrs = import_details.attributes(draft)
-    media = asset(db, row.image_asset_id) if row.image_asset_id else None
     errors = (
-        validate_attributes(db, attrs, media)
+        validate_attributes(attrs, media, tag_ids)
         if media
         else ["图片必填", *attribute_errors(attrs.model_dump())]
     )
@@ -54,7 +104,8 @@ def view_row(db: Session, row: ImportRow) -> RowView:
     errors.extend(
         str(value) for key, value in row.errors.items() if key in ImportDraft.model_fields
     )
-    errors.extend(import_details.subtype_errors(db, draft))
+    if (draft.category, draft.subtype_name) in inactive:
+        errors.append("子类已停用，请清空或选择启用的子类")
     status: Literal["confirmed", "skipped", "invalid", "ready"] = (
         "confirmed"
         if row.confirmed_garment_id
@@ -65,15 +116,12 @@ def view_row(db: Session, row: ImportRow) -> RowView:
         else "ready"
     )
     steps = {}
-    for step in ("conversion", "analysis", "cutout"):
+    for step in STEPS:
         value = getattr(row, f"{step}_status")
-        step_job = db.get(Job, UUID(str(row.step_jobs[step]))) if row.step_jobs.get(step) else None
-        if (
-            value in ("queued", "running")
-            and step_job
-            and step_job.status in ("failed", "interrupted", "cancelled")
-        ):
-            value = step_job.status
+        if value in ("queued", "running") and row.step_jobs.get(step):
+            status_now = statuses.get(UUID(str(row.step_jobs[step])))
+            if status_now in ("failed", "interrupted", "cancelled"):
+                value = status_now
         steps[step] = value
     return RowView(
         id=row.id,
@@ -111,7 +159,7 @@ def read_batch(batch_id: UUID) -> BatchView:
             parent_job_id=job.id,
             job_status=job.status,
             job_error=str(job.error.get("message")) if job.error else None,
-            rows=[view_row(db, row) for row in rows],
+            rows=_views(db, rows),
         )
 
 

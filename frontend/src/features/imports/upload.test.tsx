@@ -12,9 +12,9 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 it.each([
-  ['fake', 'Fake 识别只模拟填入'],
-  ['configured', '上传后将标准缩略图发送给千问'],
-  ['unconfigured', '真实识别未配置'],
+  ['fake', '模拟识别默认填“上装”'],
+  ['configured', '上传后将缩略图发给千问识别'],
+  ['unconfigured', '未配置识别'],
 ])('shows recognition mode %s without submitting photos', async (recognition, text) => {
   let uploads = 0
   server.use(
@@ -95,14 +95,14 @@ it('blocks photos while capabilities are unknown and recovers after an explicit 
   })
   const submit = screen.getByRole('button', { name: /上传并/ }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
-  expect(screen.queryByText(/真实识别未配置/)).toBeNull()
+  expect(screen.queryByText(/未配置识别/)).toBeNull()
   resolveRequest()
   await screen.findByText(/识别配置读取失败/)
   fireEvent.click(submit)
   expect(submit.disabled).toBe(true)
   expect(uploads).toBe(0)
   fireEvent.click(screen.getByRole('button', { name: '重试读取识别配置' }))
-  await screen.findByText(/上传后将标准缩略图发送给千问/)
+  await screen.findByText(/上传后将缩略图发给千问识别/)
   await waitFor(() => expect(submit.disabled).toBe(false))
   expect(uploads).toBe(0)
 })

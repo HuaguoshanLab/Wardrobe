@@ -30,9 +30,7 @@ export function Diagnostics() {
         <h2>基础环境诊断</h2>
         <span className="badge">FAKE · 模拟</span>
       </div>
-      <p className="muted">
-        仅验证 API → PostgreSQL → Worker → LangGraph → SSE，不调用云端模型，也不生成穿搭。
-      </p>
+      <p className="muted">只检查任务流程，不调用云端模型或生成穿搭。</p>
       <form onSubmit={form.handleSubmit(({ message }) => task.run(message))}>
         <label htmlFor="message">诊断说明</label>
         <input
@@ -47,9 +45,9 @@ export function Diagnostics() {
             disabled={task.pending || task.unresolved || capability.data?.provider_mode !== 'fake'}
           >
             <Play size={15} />
-            运行模拟任务
+            {task.pending ? '正在诊断…' : '运行模拟任务'}
           </Button>
-          {task.unresolved && (
+          {task.unresolved && !task.pending && (
             <Button type="button" variant="outline" onClick={task.resend} disabled={task.pending}>
               重发同一操作
             </Button>
@@ -86,10 +84,12 @@ export function Diagnostics() {
               task.streamMessage ??
               '等待任务事件'}
           </p>
-          <small>任务 ID：{task.job.id}</small>
+          <details>
+            <summary>诊断详情</summary>
+            <small>任务 ID：{task.job.id}</small>
+          </details>
         </div>
       )}
-      <p className="footnote">刷新只恢复已有任务。网络失败时重发会沿用原操作键。</p>
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { LocateFixed, Search } from 'lucide-react'
 import { useLocation } from 'react-router'
 import { carryCityDraft } from './city-draft'
 import { z } from 'zod'
@@ -35,6 +36,14 @@ export function LocationPanel() {
   const [notice, setNotice] = useState('')
   const [searching, setSearching] = useState(false)
   const searchSequence = useRef(0)
+  function resetSearch(text: string) {
+    searchSequence.current++
+    setSearching(false)
+    setLocating(false)
+    setResults([])
+    setKeyword(text)
+    setNotice('')
+  }
   const manual = useForm<{ province: string; city: string }>({
     defaultValues: {
       province: pending?.payload.city?.adm1 ?? '',
@@ -54,6 +63,7 @@ export function LocationPanel() {
     onSuccess: (value) => {
       setPending(null)
       setClear(false)
+      resetSearch('')
       manual.reset({ province: '', city: '' })
       carryCityDraft(origin.state, value.city)
       client.setQueryData(['location'], value)
@@ -82,16 +92,20 @@ export function LocationPanel() {
       setNotice('当前环境无法定位，请搜索或手动填写城市。')
       return
     }
+    resetSearch('')
+    const sequence = searchSequence.current
     setLocating(true)
     setNotice('正在请求定位…')
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (sequence !== searchSequence.current) return
         setLocating(false)
         void search(
           `${position.coords.longitude.toFixed(2)},${position.coords.latitude.toFixed(2)}`,
         )
       },
       () => {
+        if (sequence !== searchSequence.current) return
         setLocating(false)
         setNotice('定位失败或未授权，请搜索或手动填写城市。')
       },
@@ -101,7 +115,6 @@ export function LocationPanel() {
   return (
     <section className="panel profile-panel">
       <div className="settings-city-current">
-        <span className="eyebrow">用于之后的天气查询</span>
         <h2>当前城市</h2>
         <p>
           {query.data?.city
@@ -128,26 +141,29 @@ export function LocationPanel() {
         )}
       </div>
       <h2 className="settings-section-title">更换城市</h2>
-      <p className="muted">搜索城市或区县，点击结果即可设为默认城市。</p>
+      <p className="muted">仅限中国大陆，选中城市后保存。</p>
       <fieldset className="plain-fieldset" disabled={save.isPending || !!pending}>
         <form
           className="actions"
           onSubmit={(event) => {
             event.preventDefault()
-            void search(keyword)
+            if (keyword.trim()) void search(keyword.trim())
           }}
         >
           <input
             aria-label="搜索城市"
             placeholder="输入城市或区县名称"
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            type="search"
+            onChange={(e) => resetSearch(e.target.value)}
             maxLength={80}
           />
-          <Button disabled={!keyword.trim() || searching} type="submit">
+          <Button disabled={!keyword.trim() || searching || locating} type="submit">
+            <Search size={17} aria-hidden="true" />
             {searching ? '搜索中…' : '搜索城市'}
           </Button>
           <Button variant="outline" type="button" disabled={locating || searching} onClick={locate}>
+            <LocateFixed size={17} aria-hidden="true" />
             {locating ? '定位中…' : '使用当前位置'}
           </Button>
         </form>
@@ -156,22 +172,23 @@ export function LocationPanel() {
             <Button
               variant="outline"
               key={city.id}
-              disabled={save.isPending || !query.data}
+              disabled={
+                save.isPending || !query.data || (!!city.id && city.id === query.data.city?.id)
+              }
               onClick={() => save.mutate(city)}
             >
               {city.adm1} / {city.adm2} / {city.name}
+              {city.id && city.id === query.data?.city?.id && ' · 当前城市'}
             </Button>
           ))}
         </div>
-        <p className="muted">
-          仅中国大陆。定位只在点击后请求，选择结果后才保存。服务未配置时仍可手动填写。
-        </p>
+
         <details
           className="settings-disclosure"
           open={pending?.payload.city?.source === 'manual' ? true : undefined}
         >
           <summary>找不到城市？手动填写</summary>
-          <p className="muted">手填城市仅保存名称，不能自动获取天气；搭配时可手动填写天气。</p>
+          <p className="muted">手填城市仅保存名称，天气需手动填写。</p>
           <form
             className="attribute-form"
             onSubmit={manual.handleSubmit((data) =>
@@ -213,15 +230,22 @@ export function LocationPanel() {
           </form>
         </details>
       </fieldset>
-      {notice && <p role="status">{notice}</p>}
+      {(save.isPending || notice) && (
+        <p role="status">{save.isPending ? '正在保存城市…' : notice}</p>
+      )}
       {(save.error || query.error || provinces.error) && (
         <p role="alert" className="error">
           {(save.error ?? query.error ?? provinces.error)?.message}
+          {provinces.isError && (
+            <Button variant="outline" onClick={() => void provinces.refetch()}>
+              重试读取省份
+            </Button>
+          )}
         </p>
       )}
-      {pending && (
+      {pending && !save.isPending && (
         <div className="notice">
-          <p>上次城市保存结果尚未确认。请重试保存，或放弃修改后读取最新城市。</p>
+          <p>保存结果待确认。可重试，或放弃修改并查看当前城市。</p>
           <Button disabled={save.isPending} onClick={() => save.mutate(pending.payload.city)}>
             重试保存
           </Button>
@@ -242,13 +266,12 @@ export function LocationPanel() {
       />
       <Sheet
         title="清空默认城市？"
-        trigger={<span hidden />}
         open={clear}
         onOpenChange={(open) => {
           if (!save.isPending) setClear(open)
         }}
       >
-        <p>清空后将不再根据这个城市查询天气。你仍可在搭配条件中手动填写天气，已有搭配不受影响。</p>
+        <p>清空后不再查询该城市天气，已有搭配不变。</p>
         {save.error && (
           <p role="alert" className="error">
             {save.error.message}

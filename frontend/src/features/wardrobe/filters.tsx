@@ -21,7 +21,7 @@ export function CategoryRail({ filters, fields, filter }: Props) {
         <button
           key={code}
           aria-pressed={(filters.category ?? '') === code}
-          onClick={() => filter('category', code)}
+          onClick={() => filter('category', filters.category === code ? '' : code)}
         >
           {name}
         </button>
@@ -116,7 +116,7 @@ export function WardrobeFilters({
                 label="状态"
                 options={stateOptions}
                 selected={[state]}
-                onChange={(value) => value !== 'all_unavailable' && filter('wear_state', value)}
+                onChange={(value) => filter('wear_state', state === value ? '' : value)}
               />
             )}
             <div className="wardrobe-filter-tags">
@@ -131,6 +131,7 @@ export function WardrobeFilters({
                 onChange={(e) => setTagSearch(e.target.value)}
               />
             )}
+            {showTagSearch && !visibleTags.length && <p role="status">没有匹配的标签</p>}
             {tags.length > 0 && (
               <Choices
                 label="自定义标签"
@@ -140,32 +141,29 @@ export function WardrobeFilters({
                   ...Object.fromEntries(visibleTags.map((tag) => [tag.id, tag.name])),
                 }}
                 selected={[filters.tag_id ?? '']}
-                onChange={(value) => filter('tag_id', value)}
+                onChange={(value) => filter('tag_id', filters.tag_id === value ? '' : value)}
               />
             )}
             <Choices
               label="场合"
               options={{ '': '全部场合', ...fields.occasion_codes }}
               selected={[filters.occasion ?? '']}
-              onChange={(value) => filter('occasion', value)}
+              onChange={(value) => filter('occasion', filters.occasion === value ? '' : value)}
             />
             <Choices
               label="档案范围"
               options={{ '': '持有中', retired: '已退出档案', all: '全部档案' }}
               selected={[filters.ownership ?? '']}
-              onChange={(value) => filter('ownership', value)}
+              onChange={(value) => filter('ownership', filters.ownership === value ? '' : value)}
             />
           </div>
           <SheetFooter>
-            <div className="wardrobe-filter-actions">
-              <Button
-                variant="outline"
-                aria-label="重置更多筛选"
-                disabled={!extraCount}
-                onClick={resetExtra}
-              >
-                重置
-              </Button>
+            <div className="wardrobe-filter-actions action-grid">
+              {extraCount > 0 && (
+                <Button variant="outline" aria-label="重置更多筛选" onClick={resetExtra}>
+                  重置
+                </Button>
+              )}
               <Button onClick={() => toggleFilters(false)}>查看结果</Button>
             </div>
           </SheetFooter>
@@ -176,7 +174,7 @@ export function WardrobeFilters({
           <button
             key={code}
             aria-pressed={(filters.season ?? '') === code}
-            onClick={() => filter('season', code)}
+            onClick={() => filter('season', filters.season === code ? '' : code)}
           >
             {name}
           </button>

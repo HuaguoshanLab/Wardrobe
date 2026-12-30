@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { guidanceSchema } from '../../lib/guidance'
 import { api, ApiError } from '../../lib/http'
 import { operationId } from '../../lib/id'
 import { citySchema } from '../profile'
@@ -16,7 +17,7 @@ export const inputSchema = z.object({
         weather: z
           .object({
             temperature_c: z.number().min(-90).max(60),
-            condition: z.string().min(1).max(80),
+            condition: z.string().trim().min(1).max(80),
           })
           .nullable(),
       }),
@@ -45,7 +46,7 @@ export const draftSchema = inputSchema.extend({
             temperature_c: z
               .number()
               .nullable()
-              .transform((value) => value ?? 20),
+              .transform((value) => value ?? Number.NaN),
             condition: z.string(),
           })
           .nullable(),
@@ -67,6 +68,7 @@ export const travelRevision = z.object({
   number: z.int(),
   days: z.array(daySchema),
   request: inputSchema,
+  guidance: guidanceSchema.nullish(),
   provider_mode: z.string(),
   warnings: z.array(z.string()),
   created_at: z.string(),

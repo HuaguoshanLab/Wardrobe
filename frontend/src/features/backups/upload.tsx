@@ -1,3 +1,4 @@
+import { Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -47,7 +48,7 @@ export function RestoreUpload({
   return (
     <div className="attribute-form">
       <h3>选择备份文件</h3>
-      <p>只接受本应用当前版本的 ZIP 备份。验证不覆盖数据；最多 2 GiB。</p>
+      <p>选择当前版本的 ZIP 备份，最大 2 GiB。</p>
       <label>
         备份文件
         <input
@@ -55,9 +56,11 @@ export function RestoreUpload({
           accept=".zip"
           disabled={mutation.isPending || disabled}
           onChange={(e) => {
+            mutation.reset()
             const next = e.target.files?.[0] ?? null
             const invalid =
-              next && (!next.name.toLowerCase().endsWith('.zip') || next.size > 2 * 1024 ** 3)
+              next &&
+              (!next.size || !next.name.toLowerCase().endsWith('.zip') || next.size > 2 * 1024 ** 3)
             setFileError(invalid ? '请选择不超过 2 GiB 的 ZIP 备份文件。' : '')
             setFile(invalid ? null : next)
           }}
@@ -68,37 +71,38 @@ export function RestoreUpload({
           {fileError}
         </p>
       )}
-      {file && (
-        <p className="muted">
-          已选择：{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB
-        </p>
+      {file && <p role="status">文件大小 {(file.size / 1024 / 1024).toFixed(1)} MiB</p>}
+      {pending && !mutation.isPending && !file && (
+        <p>上次上传尚未确认：{pending.name}。刷新后请重新选择同一文件，再重发原操作。</p>
       )}
-      {pending && <p>上次上传尚未确认：{pending.name}。刷新后请重新选择同一文件，再重发原操作。</p>}
-      {mismatch && <p role="alert">所选文件与待发操作不匹配。请重新选择，或放弃待发操作。</p>}
+      {mismatch && <p role="alert">文件与上次不同，请重选或放弃上次上传。</p>}
       {mutation.error && (
         <p role="alert" className="error">
           {mutation.error.message}
         </p>
       )}
-      <Button
-        disabled={!file || !!mismatch || mutation.isPending || disabled}
-        onClick={() => mutation.mutate()}
-      >
-        {mutation.isPending ? '正在上传…' : pending ? '重发同一验证上传' : '上传并验证'}
-      </Button>
-      {pending && (
+      <div className="action-grid">
         <Button
-          variant="outline"
-          disabled={mutation.isPending || disabled}
-          onClick={() => {
-            localStorage.removeItem(key)
-            setPending(null)
-            mutation.reset()
-          }}
+          disabled={!file || !!mismatch || mutation.isPending || disabled}
+          onClick={() => mutation.mutate()}
         >
-          放弃待发上传
+          <Upload size={17} aria-hidden="true" />
+          {mutation.isPending ? '正在上传…' : pending ? '重发同一验证上传' : '上传并验证'}
         </Button>
-      )}
+        {pending && !mutation.isPending && (
+          <Button
+            variant="outline"
+            disabled={mutation.isPending || disabled}
+            onClick={() => {
+              localStorage.removeItem(key)
+              setPending(null)
+              mutation.reset()
+            }}
+          >
+            放弃待发上传
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

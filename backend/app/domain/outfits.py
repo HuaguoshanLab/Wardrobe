@@ -1,9 +1,12 @@
+from collections import Counter
 from uuid import UUID
+
+from pydantic import JsonValue
 
 from app.core.errors import AppError
 from app.domain.rotation import rank
 from app.domain.taxonomy import TAXONOMY
-from app.schemas.outfits import Intent, ModelOutfits, OutfitContext, Proposal
+from app.schemas.outfits import Intent, ModelOutfits, OutfitContext, Proposal, Suggestion
 
 
 def target_constraints(context: OutfitContext, intent: Intent) -> tuple[set[UUID], set[UUID]]:
@@ -27,18 +30,56 @@ def target_constraints(context: OutfitContext, intent: Intent) -> tuple[set[UUID
     return locks, set()
 
 
+def target_slots(context: OutfitContext, intent: Intent) -> Counter[str]:
+    targets = set(intent.target_item_ids)
+    return Counter(i.slot for i in context.base_items if i.item_id in targets)
+
+
+def can_replace(context: OutfitContext, intent: Intent) -> bool:
+    """A garment already in the outfit cannot fill a second position."""
+    occupied = {i.garment_id for i in context.base_items} | set(context.locked_garment_ids)
+    available = Counter(
+        str(c["category"]) for c in context.candidates if UUID(str(c["id"])) not in occupied
+    )
+    return target_slots(context, intent) <= available
+
+
+def _has_link(text: str) -> bool:
+    return any(part in text.lower() for part in ("http://", "https://", "www."))
+
+
+def _invalid_choice(
+    proposal: Proposal,
+    candidates: dict[UUID, dict[str, JsonValue]],
+    required: set[UUID],
+    excluded: set[UUID],
+    replacements: Counter[str] | None,
+) -> str | None:
+    ids = set(proposal.garment_ids)
+    if len(ids) != len(proposal.garment_ids) or not ids <= candidates.keys():
+        return "模型返回了不存在、重复或不可用的单品"
+    if not required <= ids or ids & excluded:
+        return "模型改变了保持项或没有替换目标"
+    if replacements is not None:
+        added = Counter(str(candidates[g]["category"]) for g in ids - required)
+        if added != replacements:
+            return "局部替换必须按原品类逐件替换，不能删减或增加其他单品"
+    if any(_has_link(s) for s in [proposal.reason, *proposal.unmet_requirements]):
+        return "搭配输出不能包含购物链接"
+    if any(
+        s.category not in TAXONOMY["category"]
+        or "http" in (s.description or "").lower()
+        or "www." in (s.description or "").lower()
+        for s in proposal.suggestions
+    ):
+        return "未拥有建议含非法品类或购物链接"
+    return None
+
+
 def validate_proposals(
     result: ModelOutfits, context: OutfitContext, intent: Intent | None
 ) -> ModelOutfits:
-    texts = [result.message] + [
-        text
-        for p in result.outfits
-        for text in [p.reason, *p.unmet_requirements, *(s.description for s in p.suggestions)]
-    ]
-    if any(
-        "http://" in text.lower() or "https://" in text.lower() or "www." in text.lower()
-        for text in texts
-    ):
+    if _has_link(result.message):
         raise AppError("INVALID_MODEL_OUTPUT", "搭配输出不能包含购物链接")
     candidates = {UUID(str(c["id"])): c for c in context.candidates}
     required, excluded = (
@@ -48,65 +89,35 @@ def validate_proposals(
         raise AppError("CONSTRAINT_CONFLICT", "需保持的衣服已不可用，请处理锁定或替换范围")
     if intent and len(result.outfits) > 1:
         raise AppError("INVALID_MODEL_OUTPUT", "调整只能返回一套新方案")
+    replacements = (
+        target_slots(context, intent) if intent and intent.scope == "replace_items" else None
+    )
     accepted: list[Proposal] = []
     seen: set[frozenset[UUID]] = set()
+    rejected: str | None = None
     for proposal in result.outfits:
-        ids = set(proposal.garment_ids)
-        if len(ids) != len(proposal.garment_ids) or not ids <= candidates.keys():
-            raise AppError("INVALID_MODEL_OUTPUT", "模型返回了不存在、重复或不可用的单品")
-        if not required <= ids or ids & excluded:
-            raise AppError("INVALID_MODEL_OUTPUT", "模型改变了保持项或没有替换目标")
-        if intent and intent.scope == "replace_items":
-            base_categories = {
-                i.slot for i in context.base_items if i.item_id in intent.target_item_ids
-            }
-            if any(candidates[g]["category"] not in base_categories for g in ids - required):
-                raise AppError("INVALID_MODEL_OUTPUT", "局部替换扩大到了其他服装位置")
-        if any(
-            s.category not in TAXONOMY["category"]
-            or "http" in s.description.lower()
-            or "www." in s.description.lower()
-            for s in proposal.suggestions
-        ):
-            raise AppError("INVALID_MODEL_OUTPUT", "未拥有建议含非法品类或购物链接")
-        if frozenset(ids) in seen:
+        issue = _invalid_choice(proposal, candidates, required, excluded, replacements)
+        if issue:
+            rejected = issue
             continue
-        seen.add(frozenset(ids))
-        unmet: list[str] = []  # Model prose is not evidence of a failed condition.
-        for field, wanted in [
-            ("occasion_codes", context.requirements.occasion_codes),
-            ("seasons", context.requirements.season_codes),
-            ("style_codes", context.preferences.get("style_codes", [])),
-            ("custom_tag_ids", list(map(str, context.requirements.custom_tag_ids))),
-        ]:
-            if wanted:
-                for gid in ids:
-                    actual = candidates[gid].get(field)
-                    label = str(
-                        candidates[gid].get("name")
-                        or TAXONOMY["category"].get(str(candidates[gid]["category"]), "单品")
-                    )
-                    field_label = {
-                        "occasion_codes": "场合",
-                        "seasons": "季节",
-                        "style_codes": "风格",
-                        "custom_tag_ids": "标签",
-                    }[field]
-                    if not actual:
-                        unmet.append(f"{label}的{field_label}未标注，匹配情况未知")
-                    elif (
-                        isinstance(actual, list)
-                        and isinstance(wanted, list)
-                        and not set(map(str, actual)) & set(map(str, wanted))
-                    ):
-                        unmet.append(f"{label}的{field_label}与本次条件不匹配；保持项不会擅自替换")
-        categories = {str(candidates[g]["category"]) for g in ids}
-        if "dress" not in categories and not {"top", "bottom"} <= categories:
-            unmet.append("衣橱内衣服未组成完整上下装或连衣裙搭配")
-        if "shoes" not in categories:
-            unmet.append("本套缺少鞋履")
-        if any(not candidates[g].get("warmth") for g in ids):
-            unmet.append("部分单品保暖程度未知，无法保证适合当前温度")
-        proposal.unmet_requirements = list(dict.fromkeys(unmet))
-        accepted.append(proposal)
-    return ModelOutfits(outfits=rank(accepted, context, intent), message=result.message)
+        signature = frozenset(proposal.garment_ids)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        # Raw text stays in ModelCall. Only verified choices cross the commit boundary.
+        selected = {str(candidates[gid]["category"]) for gid in signature}
+        suggestions = dict.fromkeys(
+            s.category
+            for s in proposal.suggestions
+            if not replacements and s.category not in selected
+        )
+        accepted.append(
+            Proposal(
+                garment_ids=proposal.garment_ids,
+                aesthetic_codes=proposal.aesthetic_codes,
+                suggestions=[Suggestion(category=category) for category in suggestions],
+            )
+        )
+    if rejected and not accepted:
+        raise AppError("INVALID_MODEL_OUTPUT", rejected)
+    return ModelOutfits(outfits=rank(accepted, context, intent, candidates))

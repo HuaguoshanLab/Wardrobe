@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { CalendarCheck, Heart, Layers, Pencil } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import { Button } from '../../components/ui/button'
@@ -10,12 +12,19 @@ export { Snapshot } from './snapshot'
 
 export function RevisionPage() {
   const { revisionId = '' } = useParams()
-  const state = useLocation().state as { recordReturnTo?: unknown } | null
+  const state = useLocation().state as {
+    recordReturnTo?: unknown
+    referenceId?: unknown
+  } | null
+  const referenceId = z.uuid().safeParse(state?.referenceId)
+  const fromReference = referenceId.success && z.uuid().safeParse(revisionId).success
   const returnTo =
     typeof state?.recordReturnTo === 'string' && /^\/collections(?:\?|$)/.test(state.recordReturnTo)
       ? state.recordReturnTo
       : '/collections'
-  const recordOn = new URLSearchParams(returnTo.split('?')[1]).get('record_on') ?? ''
+  const params = new URLSearchParams(returnTo.split('?')[1])
+  const recordOn =
+    params.get('record_on') ?? (params.get('view') === 'calendar' ? params.get('date') : null) ?? ''
   const query = useQuery({
     queryKey: ['revision', revisionId],
     queryFn: () => getRevision(revisionId),
@@ -30,7 +39,14 @@ export function RevisionPage() {
   const revision = query.data
   return (
     <section className="record-detail subpage">
-      <PageHeader title="搭配详情" backTo={returnTo} backLabel="返回穿搭记录" />
+      <PageHeader
+        title="搭配详情"
+        backTo={
+          fromReference ? `/collections/reference/${referenceId.data}?look=${revisionId}` : returnTo
+        }
+        backLabel={fromReference ? '返回参考图搭配' : '返回穿搭记录'}
+        backInHistory={fromReference}
+      />
       {query.isPending && (
         <div className="record-skeleton" role="status">
           正在读取搭配…
@@ -50,14 +66,14 @@ export function RevisionPage() {
           <div className="record-detail-heading">
             <div>
               <span className="eyebrow">{recordDay(revision.created_at)}</span>
-              <h1>{favorite?.name || '留住这一天的搭配'}</h1>
+              <h2>{favorite?.name || '保存的搭配'}</h2>
             </div>
             {revision.source === 'manual' && <span className="record-simulation">手动搭配</span>}
             {revision.provider_mode === 'fake' && (
               <span className="record-simulation">模拟搭配</span>
             )}
           </div>
-          <p className="muted">保留当时的衣服和图片，点击单品查看当时属性。</p>
+          <p className="muted">点单品查看保存时的属性。</p>
           <Snapshot revision={revision} />
           {favorites.error && (
             <p className="error" role="alert">
@@ -73,6 +89,7 @@ export function RevisionPage() {
               disabled={actions.busy || !favorites.isSuccess}
               onClick={() => actions.open({ kind: 'favorite', revision, favorite })}
             >
+              <Heart size={18} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />
               {favorite ? '已收藏 · 改名' : favorites.isPending ? '读取收藏状态…' : '收藏这套'}
             </Button>
             <Button
@@ -85,7 +102,11 @@ export function RevisionPage() {
                 })
               }
             >
-              记录穿着
+              <CalendarCheck size={18} aria-hidden="true" />
+              <span>
+                记录穿着
+                {isPastDay(recordOn) && <time dateTime={recordOn}>{recordOn}</time>}
+              </span>
             </Button>
           </div>
           <div className="record-secondary-actions">
@@ -95,6 +116,7 @@ export function RevisionPage() {
                 to={`/collections/manual?from=${revision.id}`}
                 state={{ manualReturn: returnTo }}
               >
+                <Pencil size={16} aria-hidden="true" />
                 修改为新搭配
               </Link>
             )}
@@ -103,6 +125,7 @@ export function RevisionPage() {
               disabled={actions.busy}
               onClick={() => actions.open({ kind: 'reuse', revision })}
             >
+              <Layers size={17} aria-hidden="true" />
               以这套为基础搭配
             </Button>
             {favorite && (

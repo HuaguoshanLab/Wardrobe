@@ -62,11 +62,7 @@ test('restore resumes control progress and clears stale state in both tabs', asy
       timeout: 60000,
     })
     .not.toBe(epoch)
-  await expect(
-    page.getByText(
-      '恢复完成，应用已清理旧缓存。可以返回衣橱查看恢复的数据，之前的任务不会自动运行。',
-    ),
-  ).toBeVisible({ timeout: 30000 })
+  await expect(page.getByText('恢复完成。原有任务不会自动运行。')).toBeVisible({ timeout: 30000 })
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('wardrobe.test-stale-operation')), {
       timeout: 30000,

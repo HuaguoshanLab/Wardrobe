@@ -52,20 +52,10 @@ export function RotationEvidence({ revision }: { revision: Revision }) {
       aria-label="轮换依据"
       data-state={empty ? 'empty' : repeated ? 'repeat' : 'recorded'}
     >
-      <div className="rotation-evidence-heading">
-        <span className="rotation-mode-label">{avoid ? '尽量避开近期组合' : '优先近期少穿'}</span>
-        <span className="rotation-snapshot-label">生成时的依据</span>
-      </div>
       <h3>{title}</h3>
-      <p className="rotation-evidence-summary">
-        {empty
-          ? '本次轮换依据不足，无记录不代表从未穿过。'
-          : repeated
-            ? '保留可行方案；轮换不保证每次都能避开重复。'
-            : avoid
-              ? '比较完整组合与主体单品，鞋包可以复用。'
-              : '按实际记录天数比较，不推断真实闲置情况。'}
-      </p>
+      {empty && (
+        <p className="rotation-evidence-summary">本次轮换依据不足，无记录不代表从未穿过。</p>
+      )}
       {(replacing || (Array.isArray(locks) && locks.length > 0)) && (
         <p className="rotation-constraints">
           {replacing ? '仅比较替换项，其余单品保持' : '锁定单品优先保持'}
@@ -85,6 +75,13 @@ export function RotationEvidence({ revision }: { revision: Revision }) {
           <span className="rotation-disclosure" aria-hidden="true" />
         </summary>
         <div className="rotation-evidence-content">
+          <div className="rotation-evidence-heading">
+            <span className="rotation-mode-label">
+              {avoid ? '尽量避开近期组合' : '优先近期少穿'}
+            </span>
+            <span className="rotation-snapshot-label">生成时的依据</span>
+          </div>
+
           <p className="rotation-evidence-period">
             {data.start} 至 {data.as_of} · 共 {data.record_count} 条实际穿着记录
           </p>
@@ -105,9 +102,7 @@ export function RotationEvidence({ revision }: { revision: Revision }) {
               </dl>
             </>
           )}
-          <p className="rotation-evidence-footnote">
-            这是生成时保存的依据。补记或删除记录后，下次生成才使用新统计。
-          </p>
+          <p className="rotation-evidence-footnote">记录变动会在下次生成时计入。</p>
         </div>
       </details>
     </section>

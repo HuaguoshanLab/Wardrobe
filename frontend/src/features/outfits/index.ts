@@ -7,3 +7,5 @@ export { OutfitStatus } from './task-status'
 export { OutfitLookbook } from './lookbook'
 
 export { RotationEvidence } from './rotation-evidence'
+
+export { OutfitNotes, OutfitSummary } from './notes'

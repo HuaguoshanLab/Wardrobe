@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import './packing.css'
+import { useState, type Ref } from 'react'
 import { CheckCheck, Luggage } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { GarmentImage } from '../wardrobe'
@@ -6,10 +7,12 @@ import type { Travel } from './api'
 
 export function TravelPacking({
   plan,
+  ref,
   busy,
   onAction,
 }: {
   plan: Travel
+  ref: Ref<HTMLElement>
   busy: boolean
   onAction: (action: string, body: object) => Promise<boolean>
 }) {
@@ -22,6 +25,7 @@ export function TravelPacking({
   )
   return (
     <section
+      ref={ref}
       className="panel travel-packing"
       id="travel-packing"
       tabIndex={-1}
@@ -30,7 +34,6 @@ export function TravelPacking({
       <div className="travel-section-heading">
         <Luggage size={24} aria-hidden="true" />
         <div>
-          <span className="eyebrow">PACKING LIST</span>
           <h2 id="packing-title">行李清单 · {plan.packing.length} 件</h2>
         </div>
       </div>
@@ -40,7 +43,7 @@ export function TravelPacking({
       </p>
       <progress aria-label="行李收拾进度" max={plan.packing.length || 1} value={packed} />
       <div className="travel-packing-toolbar">
-        <p className="muted">期望 {plan.revision?.request.target_count} 件 · 同一件衣服只计一次</p>
+        <p className="muted">期望 {plan.revision?.request.target_count} 件</p>
         <Button
           variant="outline"
           aria-pressed={onlyRemaining}
@@ -52,7 +55,9 @@ export function TravelPacking({
       {!items.length && (
         <p className="travel-empty">
           <CheckCheck aria-hidden="true" size={24} />
-          全部收拾好了。取消筛选可查看全部。
+          <Button variant="outline" onClick={() => setOnlyRemaining(false)}>
+            查看全部行李
+          </Button>
         </p>
       )}
       <div className="travel-packing-grid">
@@ -90,7 +95,7 @@ export function TravelPacking({
                 {entry.dates
                   .map((date) => (plan.revision?.days.findIndex((d) => d.date === date) ?? -1) + 1)
                   .join('、')}{' '}
-                天使用 · 共 {entry.dates.length} 天
+                天使用
               </small>
             </span>
           </label>

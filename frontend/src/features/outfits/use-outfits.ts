@@ -37,6 +37,7 @@ export function useOutfits(sessionId?: string, returnToResults = false) {
   const client = useQueryClient()
   const [pending, setPending] = useState(readPending)
   const [notice, setNotice] = useState('')
+  const [progress, setProgress] = useState<{ id: string; message: string }>()
   const cursor = useRef({ id: '', seq: 0 })
   const session = useQuery({
     queryKey: ['outfits', sessionId ?? 'current'],
@@ -57,6 +58,7 @@ export function useOutfits(sessionId?: string, returnToResults = false) {
   }
   const submit = useMutation({
     mutationFn: async (first: Pending) => {
+      setNotice('')
       let operation = first
       for (;;) {
         store(operation)
@@ -95,23 +97,31 @@ export function useOutfits(sessionId?: string, returnToResults = false) {
   })
   const active = !!id && (!job.data || !isTerminal(job.data.status))
   const busy = submit.isPending || active || !!pending || session.isPending
+  const liveId = active && job.data ? id : undefined
   useEffect(() => {
-    if (!id || !job.data || isTerminal(job.data.status)) return
-    if (cursor.current.id !== id) cursor.current = { id, seq: 0 }
+    if (!liveId) return
+    if (cursor.current.id !== liveId) cursor.current = { id: liveId, seq: 0 }
     const controller = new AbortController()
-    void subscribe(id, cursor.current.seq, controller.signal, (event) => {
+    const queryKey = ['outfit-job', liveId]
+    void subscribe(liveId, cursor.current.seq, controller.signal, (event) => {
+      if (controller.signal.aborted) return
       cursor.current.seq = event.seq
-      if (typeof event.payload.message === 'string') setNotice(event.payload.message)
-      void client.invalidateQueries({ queryKey: ['outfit-job', id] })
-      void client.invalidateQueries({ queryKey: ['outfits'] })
+      if (event.type === 'progress' && typeof event.payload.message === 'string')
+        setProgress({ id: liveId, message: event.payload.message })
+      // A final status and its result are committed together. Progress never changes snapshots.
+      if (event.type === 'status') {
+        const known = client.getQueryData<typeof job.data>(queryKey)?.last_seq ?? 0
+        if (event.seq > known) void client.invalidateQueries({ queryKey })
+      }
     }).catch(() => {
-      if (!controller.signal.aborted) setNotice('事件连接中断，正在只读查询任务恢复进度。')
+      if (!controller.signal.aborted)
+        setProgress({ id: liveId, message: '连接不稳定，正在同步进度。' })
     })
     return () => controller.abort()
-  }, [id, job.data?.status, client])
+  }, [liveId, client])
   useEffect(() => {
     if (isTerminal(job.data?.status)) void client.invalidateQueries({ queryKey: ['outfits'] })
-  }, [job.data?.status, client])
+  }, [id, job.data?.status, client])
   const send = (
     path: string,
     method: 'POST' | 'PATCH',
@@ -136,6 +146,7 @@ export function useOutfits(sessionId?: string, returnToResults = false) {
     active,
     pending,
     notice,
+    progress: progress && progress.id === liveId ? progress.message : '',
     cancel,
     error: submit.error ?? cancel.error ?? session.error ?? job.error,
     submitting: submit.isPending,

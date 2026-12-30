@@ -23,6 +23,18 @@ export function LifecycleOverview({
   const { status } = garmentSummary(item)
   const reason = p.unavailable_reason && labels.unavailable_reason[p.unavailable_reason]
   const subtype = subtypes?.find((s) => s.id === item.subtype_id)?.name
+  const condition = [
+    p.condition !== 'unknown' && labels.condition[p.condition],
+    p.fit !== 'unknown' && labels.fit[p.fit],
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const facts = [
+    ['获得日期', p.acquired_on],
+    ['购入金额', p.price !== null ? '¥' + p.price : null],
+    ['获得来源', p.source && labels.source[p.source]],
+    ['衣物子类', subtype],
+  ].filter(([, value]) => !!value)
   const actions = [
     {
       action: 'availability',
@@ -41,8 +53,8 @@ export function LifecycleOverview({
     {
       action: 'condition',
       title: '状况与合身',
-      value: p.condition === 'unknown' ? '状况待补充' : labels.condition[p.condition],
-      hint: p.fit === 'unknown' ? '合身情况待补充' : labels.fit[p.fit],
+      value: condition || '添加记录',
+      hint: '',
       icon: Check,
     },
   ] as const
@@ -81,9 +93,7 @@ export function LifecycleOverview({
                   '暂无穿着记录'
                 )}
               </strong>
-              <small>
-                {wear.last_worn_on ? `最近穿着 ${wear.last_worn_on}` : '无记录不代表没有穿过'}
-              </small>
+              {wear.last_worn_on && <small>最近穿着 {wear.last_worn_on}</small>}
             </div>
           ) : (
             <span className="muted">穿着记录尚未读取</span>
@@ -111,19 +121,15 @@ export function LifecycleOverview({
                   <ChevronRight size={16} aria-hidden="true" />
                 </span>
                 <strong>{value}</strong>
-                <small>{hint}</small>
+                {hint && <small>{hint}</small>}
               </Button>
             ))}
           </div>
           <div className="lifecycle-repair">
             <Wrench size={18} aria-hidden="true" />
             <div>
-              <strong>{p.unavailable_reason === 'repair' ? '正在维修中' : '修好后，继续穿'}</strong>
-              <small>
-                {p.unavailable_reason === 'repair'
-                  ? '完成后确认衣物状况和可穿状态'
-                  : '需要修补时，记录一次维修'}
-              </small>
+              <strong>{p.unavailable_reason === 'repair' ? '正在维修中' : '衣物维修'}</strong>
+              {p.unavailable_reason === 'repair' && <small>完成后确认衣物状况和可穿状态</small>}
             </div>
             <Button
               variant="outline"
@@ -144,40 +150,30 @@ export function LifecycleOverview({
             补充获得资料
           </Button>
         </div>
-        <dl className="lifecycle-facts">
-          <div>
-            <dt>获得日期</dt>
-            <dd>{p.acquired_on || '待补充'}</dd>
-          </div>
-          <div>
-            <dt>购入金额</dt>
-            <dd>{p.price === null ? '待补充' : `¥${p.price}`}</dd>
-          </div>
-          <div>
-            <dt>获得来源</dt>
-            <dd>{p.source ? labels.source[p.source] : '待补充'}</dd>
-          </div>
-          <div>
-            <dt>衣物子类</dt>
-            <dd>{subtype || (item.subtype_id ? '子类信息待读取' : '未分类')}</dd>
-          </div>
-        </dl>
+        {facts.length > 0 && (
+          <dl className="lifecycle-facts">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {retired && (
           <details className="lifecycle-retained">
             <summary>查看保留的状态资料</summary>
             <dl className="lifecycle-facts">
               <div>
                 <dt>收纳位置</dt>
-                <dd>
-                  {p.location || '未填写'} · {labels.storage[p.storage]}
-                </dd>
+                <dd>{[p.location, labels.storage[p.storage]].filter(Boolean).join(' · ')}</dd>
               </div>
-              <div>
-                <dt>状况与合身</dt>
-                <dd>
-                  {labels.condition[p.condition]} · {labels.fit[p.fit]}
-                </dd>
-              </div>
+              {condition && (
+                <div>
+                  <dt>状况与合身</dt>
+                  <dd>{condition}</dd>
+                </div>
+              )}
               <div>
                 <dt>可用状态</dt>
                 <dd>
@@ -190,7 +186,7 @@ export function LifecycleOverview({
         )}
         {p.notes && <p className="lifecycle-profile-note">{p.notes}</p>}
         <p className="lifecycle-recorded">
-          {new Date(item.created_at).toLocaleDateString('zh-CN')} 录入衣橱 · 资料可随时补充
+          {new Date(item.created_at).toLocaleDateString('zh-CN')} 录入衣橱
         </p>
       </section>
     </>
@@ -217,7 +213,7 @@ export function LifecycleArchive({
         <p>
           {retired
             ? `${item.lifecycle.exited_on ?? '日期未记录'} · ${item.lifecycle.exit_reason ? labels.exit_reason[item.lifecycle.exit_reason] : '去向未记录'}。照片与穿搭记录已保留。`
-            : '转赠、出售或丢弃后，留下它的记录。'}
+            : '转赠、出售或丢弃'}
         </p>
       </div>
       <Button

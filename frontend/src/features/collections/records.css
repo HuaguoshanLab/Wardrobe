@@ -227,9 +227,6 @@
   .record-detail-stage .record-composition[data-count='3'] > :first-child img {
     max-height: 300px;
   }
-  .record-detail-actions {
-    bottom: calc(78px + env(safe-area-inset-bottom));
-  }
   .record-detail-heading h1 {
     font-size: 22px;
   }

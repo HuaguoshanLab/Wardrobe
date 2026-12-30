@@ -2,8 +2,10 @@
 
 from collections.abc import Sequence
 
+from pydantic import JsonValue
+
 from app.domain.taxonomy import TAXONOMY
-from app.schemas.outfits import ItemSnapshot
+from app.schemas.outfits import ItemSnapshot, OutfitContext
 
 EXPLANATION_VERSION = "facts-v1"
 FIELDS = {
@@ -20,6 +22,36 @@ AESTHETICS = {
     "color_contrast": "可尝试用颜色对比作为搭配方向。",
     "simple_palette": "可尝试减少整体配色种类。",
 }
+
+
+def condition_notes(items: list[dict[str, JsonValue]], context: OutfitContext) -> list[str]:
+    """Derive notes from the selected items, independently of provider text limits."""
+    checks = (
+        ("occasion_codes", "场合", context.requirements.occasion_codes),
+        ("seasons", "季节", context.requirements.season_codes),
+        ("style_codes", "风格", context.preferences.get("style_codes")),
+        ("custom_tag_ids", "标签", context.requirements.custom_tag_ids),
+    )
+    notes = []
+    for field, label, wanted in checks:
+        if not isinstance(wanted, list) or not wanted:
+            continue
+        codes = set(map(str, wanted))
+        for item in items:
+            actual = item.get(field)
+            name = item.get("name") or TAXONOMY["category"].get(str(item.get("category")), "单品")
+            if not actual:
+                notes.append(f"{name}的{label}未标注，匹配情况未知")
+            elif isinstance(actual, list) and codes.isdisjoint(map(str, actual)):
+                notes.append(f"{name}的{label}与本次条件不匹配；保持项不会擅自替换")
+    categories = {str(item.get("category")) for item in items}
+    if "dress" not in categories and not {"top", "bottom"} <= categories:
+        notes.append("衣橱内衣服未组成完整上下装或连衣裙搭配")
+    if "shoes" not in categories:
+        notes.append("本套缺少鞋履")
+    if any(not item.get("warmth") for item in items):
+        notes.append("部分单品保暖程度未知，无法保证适合当前温度")
+    return list(dict.fromkeys(notes))
 
 
 def explain(items: list[ItemSnapshot], aesthetic_codes: Sequence[str]) -> str:

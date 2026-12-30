@@ -100,11 +100,11 @@ export function ConditionsPage() {
               city={city}
             />
           </div>
-          <OutfitStatus controller={outfits} compact />
+          <OutfitStatus controller={outfits} />
           {requestedAnchor === null && (
             <details className="prepare-session">
               <summary>其他操作</summary>
-              <p className="muted">开启独立搭配，清除本次选择和锁定；历史结果仍然保留。</p>
+              <p className="muted">将清空本次选择和锁定，保留历史搭配。</p>
               <div className="actions">
                 <button
                   className="button button-outline"
@@ -114,7 +114,7 @@ export function ConditionsPage() {
                   开始新的搭配
                 </button>
                 {outfits.session && (
-                  <Link className="text-link" to={`/outfits/${outfits.session.id}`}>
+                  <Link className="button button-soft" to={`/outfits/${outfits.session.id}`}>
                     返回当前搭配
                   </Link>
                 )}

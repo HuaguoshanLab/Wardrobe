@@ -44,7 +44,6 @@ export function ManualSelection({
             <Shirt size={34} strokeWidth={1.5} aria-hidden="true" />
           )}
           <span>选择衣服</span>
-          {!items.length && <small>从衣橱挑一件或多件</small>}
         </Button>
       </div>
       <div className="manual-selected">

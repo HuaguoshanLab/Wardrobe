@@ -1,0 +1,48 @@
+/* Plain action groups share a two-column layout. Toolbars with a status or a filter
+   keep their own layout. A final unpaired action spans the row. */
+.actions,
+.action-grid,
+.sheet-footer:has(> .button) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+}
+
+:is(.actions, .action-grid, .sheet-footer) > .button {
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: center;
+}
+
+:is(.actions, .action-grid, .sheet-footer) > .button:last-child:nth-child(odd of .button),
+.actions > input,
+.sheet-footer > [role='alert'],
+.action-grid > [role='status'] {
+  grid-column: 1 / -1;
+}
+
+.button.button-soft {
+  border-color: transparent;
+  background: var(--soft);
+  color: var(--primary);
+}
+.button.button-soft:active:not(:disabled) {
+  background: #dce9de;
+}
+@media (hover: hover) {
+  .button.button-soft:hover:not(:disabled) {
+    background: #dce9de;
+  }
+}
+
+@media (max-width: 359px) {
+  :is(.action-grid, .actions) > .button {
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+}

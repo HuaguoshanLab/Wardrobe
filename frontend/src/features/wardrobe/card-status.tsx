@@ -85,12 +85,7 @@ export function CardStatus({
           )
         }
       />
-      <Sheet
-        title="放弃未保存的修改？"
-        open={confirm}
-        onOpenChange={setConfirm}
-        trigger={<button hidden type="button" />}
-      >
+      <Sheet title="放弃未保存的修改？" open={confirm} onOpenChange={setConfirm}>
         <p>
           {pending && !editor.rejected
             ? '保存结果尚未确认，关闭后仍可重试。'

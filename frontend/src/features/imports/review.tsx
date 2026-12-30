@@ -1,3 +1,4 @@
+import { Plus, Shirt } from 'lucide-react'
 import { ReviewOverview } from './review-overview'
 import './workflow.css'
 import './review-design.css'
@@ -76,6 +77,20 @@ function ReviewBatch({ id }: { id: string }) {
       refresh()
     },
   })
+  const complete =
+    !!query.data?.rows.length &&
+    !batchPollInterval(query.data) &&
+    query.data.rows.every((row) => row.row_status === 'confirmed' || row.row_status === 'skipped')
+  useEffect(() => {
+    if (
+      complete &&
+      query.isSuccess &&
+      !confirm.blocked &&
+      localStorage.getItem('wardrobe.recentImport') === id
+    ) {
+      localStorage.removeItem('wardrobe.recentImport')
+    }
+  }, [complete, query.isSuccess, confirm.blocked, id])
   if (!query.data)
     return (
       <section>
@@ -102,17 +117,28 @@ function ReviewBatch({ id }: { id: string }) {
     skipped: batch.rows.filter((row) => row.row_status === 'skipped').length,
   }
   const processing = !!batchPollInterval(batch)
-  const complete = !!batch.rows.length && counts.ready + counts.invalid === 0 && !processing
+  const activeFilter = complete
+    ? filter === 'confirmed' && counts.confirmed
+      ? 'confirmed'
+      : 'all'
+    : (filter === 'invalid' && !counts.invalid) || (filter === 'confirmed' && !counts.confirmed)
+      ? 'pending'
+      : filter
   const visible = batch.rows.filter(
     (row) =>
-      filter === 'all' ||
-      (filter === 'pending' && ['ready', 'invalid'].includes(row.row_status)) ||
-      row.row_status === filter,
+      activeFilter === 'all' ||
+      (activeFilter === 'pending' && ['ready', 'invalid'].includes(row.row_status)) ||
+      row.row_status === activeFilter,
   )
   const selectedRows = batch.rows.filter(
     (row) => selected.includes(row.id) && row.row_status === 'ready',
   )
   const readyVisible = visible.filter((row) => row.row_status === 'ready')
+  const hasSelection = selected.length > 0
+  const confirmationRows = hasSelection ? selectedRows : readyVisible
+  const allSelected =
+    readyVisible.length > 0 && readyVisible.every((row) => selected.includes(row.id))
+  const clearSelection = allSelected || readyVisible.length < 2
   const active = batch.rows.find((row) => row.id === editing)
   const next =
     active &&
@@ -144,66 +170,79 @@ function ReviewBatch({ id }: { id: string }) {
         <div className="panel import-complete">
           <h2>本批已处理完毕</h2>
           <p>
-            已入库 {counts.confirmed} 件，已移除 {counts.skipped} 件。
+            已入库 {counts.confirmed} 件{counts.skipped > 0 && '，已移除 ' + counts.skipped + ' 件'}
+            。
           </p>
           <div className="actions">
-            <Link className="button" to="/wardrobe" state={{ showNewest: true }}>
+            <Link className="button button-primary" to="/wardrobe" state={{ showNewest: true }}>
+              <Shirt size={17} aria-hidden="true" />
               查看衣橱
             </Link>
             <Link className="button button-outline" to="/imports">
+              <Plus size={17} aria-hidden="true" />
               继续录入
             </Link>
           </div>
         </div>
       )}
       {confirm.feedback}
-      {confirm.result && (
-        <div className="notice import-confirm-result" role="status" tabIndex={-1} ref={outcome}>
-          <p>
-            本次确认：
-            {
-              confirm.result.rows.filter((row) =>
-                ['confirmed', 'already_confirmed'].includes(row.status),
-              ).length
-            }{' '}
-            件已入库。
-          </p>
-          {confirm.recheck.length > 0 && (
-            <Button variant="outline" disabled={busy} onClick={() => confirm.open(confirm.recheck)}>
-              重新核对 {confirm.recheck.length} 件
-            </Button>
-          )}
-          {confirm.result.rows
-            .filter((row) => ['invalid', 'version_conflict'].includes(row.status))
-            .map((row) => (
-              <p key={row.row_id}>
-                第 {batch.rows.find((item) => item.id === row.row_id)?.row_number} 行：
-                {row.status === 'version_conflict'
-                  ? '内容已更新，请重新核对'
-                  : row.errors.join('；')}
-              </p>
+      {confirm.result &&
+        (!complete ||
+          confirm.result.rows.some((r) => ['version_conflict', 'invalid'].includes(r.status))) && (
+          <div className="notice import-confirm-result" role="status" tabIndex={-1} ref={outcome}>
+            <p>
+              本次确认：
+              {
+                confirm.result.rows.filter((row) =>
+                  ['confirmed', 'already_confirmed'].includes(row.status),
+                ).length
+              }{' '}
+              件已入库。
+            </p>
+            {confirm.recheck.length > 0 && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => confirm.open(confirm.recheck)}
+              >
+                重新核对 {confirm.recheck.length} 件
+              </Button>
+            )}
+            {confirm.result.rows
+              .filter((row) => ['invalid', 'version_conflict'].includes(row.status))
+              .map((row) => (
+                <p key={row.row_id}>
+                  第 {batch.rows.find((item) => item.id === row.row_id)?.row_number} 行：
+                  {row.status === 'version_conflict'
+                    ? '内容已更新，请重新核对'
+                    : row.errors.join('；')}
+                </p>
+              ))}
+          </div>
+        )}
+      {multiple && (!complete || (counts.confirmed > 0 && counts.skipped > 0)) && (
+        <div className="import-filters" role="group" aria-label="审核状态筛选">
+          {(
+            [
+              ['pending', '待审核', counts.ready + counts.invalid],
+              ['invalid', '需处理', counts.invalid],
+              ['confirmed', '已入库', counts.confirmed],
+              ['all', '全部', batch.rows.length],
+            ] as const
+          )
+            .filter(([value, , count]) => count > 0 || value === 'all')
+            .map(([value, label, count]) => (
+              <button
+                key={value}
+                aria-label={label}
+                aria-pressed={activeFilter === value}
+                onClick={() => setFilter(value)}
+              >
+                {label} <span aria-hidden="true">{count}</span>
+              </button>
             ))}
         </div>
       )}
-      <div className="import-filters" role="group" aria-label="审核状态筛选">
-        {(
-          [
-            ['pending', '待审核', counts.ready + counts.invalid],
-            ['invalid', '需处理', counts.invalid],
-            ['confirmed', '已入库', counts.confirmed],
-            ['all', '全部', batch.rows.length],
-          ] as const
-        ).map(([value, label, count]) => (
-          <button
-            key={value}
-            aria-label={label}
-            aria-pressed={filter === value}
-            onClick={() => setFilter(value)}
-          >
-            {label} <span aria-hidden="true">{count}</span>
-          </button>
-        ))}
-      </div>
       {!visible.length ? (
         <div className="panel">
           <p>
@@ -213,11 +252,13 @@ function ReviewBatch({ id }: { id: string }) {
                 ? '没有待审核单品。'
                 : '此分类暂无单品。'}
           </p>
-          <Button variant="outline" onClick={() => setFilter('all')}>
-            查看全部
-          </Button>
+          {!!batch.rows.length && (
+            <Button variant="outline" onClick={() => setFilter('all')}>
+              查看全部
+            </Button>
+          )}
           {!batch.rows.length && !processing && (
-            <Link className="text-link" to="/imports">
+            <Link className="text-link" to="/imports" state={{ importSource: batch.source }}>
               修正文件后重新上传
             </Link>
           )}
@@ -239,6 +280,7 @@ function ReviewBatch({ id }: { id: string }) {
                 <ReviewRow
                   key={row.id}
                   row={row}
+                  source={batch.source}
                   fields={taxonomy.data?.fields ?? {}}
                   selected={selectedRows.some((item) => item.id === row.id)}
                   busy={busy}
@@ -265,40 +307,51 @@ function ReviewBatch({ id }: { id: string }) {
           </table>
         </div>
       )}
-      {multiple && !complete && (
+      {multiple && !complete && (readyVisible.length > 0 || hasSelection) && (
         <div className="import-confirm-bar">
-          <p className="import-selection-status" aria-live="polite">
-            {selectedRows.length
-              ? `已选 ${selectedRows.length} 件`
-              : '勾选已核对的单品，再批量入库'}
-          </p>
-          <Button
-            variant="outline"
-            disabled={busy || !readyVisible.length}
-            onClick={() => setSelected(readyVisible.map((row) => row.id))}
-          >
-            选择本页待确认
-          </Button>
-          {selectedRows.length > 0 && (
-            <button className="text-link" disabled={busy} onClick={() => setSelected([])}>
-              取消选择
-            </button>
+          <div className="import-selection-status">
+            <span aria-live="polite">
+              {selectedRows.length
+                ? `已选 ${selectedRows.length} 件`
+                : hasSelection
+                  ? '所选单品已变化'
+                  : readyVisible.length + ' 件可入库'}
+            </span>
+            {!clearSelection && hasSelection && (
+              <button
+                type="button"
+                className="text-link"
+                disabled={busy}
+                onClick={() => setSelected([])}
+              >
+                取消选择
+              </button>
+            )}
+          </div>
+          {(readyVisible.length > 1 || hasSelection) && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              aria-pressed={clearSelection}
+              onClick={() => setSelected(clearSelection ? [] : readyVisible.map((row) => row.id))}
+            >
+              {clearSelection ? '取消选择' : '选择本页待确认'}
+            </Button>
           )}
           <Button
-            disabled={busy || !selectedRows.length}
-            onClick={() => confirm.open(selectedRows)}
+            disabled={busy || !confirmationRows.length}
+            onClick={() => confirm.open(confirmationRows)}
           >
-            确认选中（{selectedRows.length}）
+            {hasSelection ? '确认选中' : '批量核对'}（{confirmationRows.length}）
           </Button>
         </div>
       )}
-      <details className="import-help">
-        <summary>审核与识别说明</summary>
-        <p>
-          图片和品类必填，其他属性可未知。识别或去背景失败不阻止有效单品入库。Excel
-          原有属性不会被自动识别覆盖；AI 预填需要人工核对，材质、厚度和保暖性请按实际填写。
-        </p>
-      </details>
+      {!complete && (
+        <details className="import-help">
+          <summary>审核与识别说明</summary>
+          <p>图片和品类必填。Excel 原值优先，AI 预填需核对。识别或去背景失败仍可手动入库。</p>
+        </details>
+      )}
       {active && (
         <RowEditor
           key={active.id}
@@ -310,7 +363,6 @@ function ReviewBatch({ id }: { id: string }) {
       )}
       <Sheet
         title={preview?.draft.name || '单品图片'}
-        trigger={<span hidden />}
         open={!!preview}
         onOpenChange={(open) => {
           if (!open) setPreview(null)
@@ -327,7 +379,6 @@ function ReviewBatch({ id }: { id: string }) {
       {confirm.panels}
       <Sheet
         title={actionTarget?.step === 'skip' ? '移除此行？' : '重试处理？'}
-        trigger={<span hidden />}
         open={!!actionTarget}
         onOpenChange={(open) => {
           if (!open && !action.isPending) setActionTarget(null)
@@ -339,9 +390,9 @@ function ReviewBatch({ id }: { id: string }) {
         </p>
         <p>
           {actionTarget?.step === 'skip'
-            ? '此行将从本批审核中移除，不会加入衣橱。已入库的其他单品不受影响。'
+            ? '这件将移出审核，不会入库。已入库单品不受影响。'
             : actionTarget?.step === 'analysis'
-              ? '再次识别可能产生新的模型费用；人工修改过的属性仍会保留。'
+              ? '重新识别可能再次计费，手动修改会保留。'
               : '仅重试这个处理步骤，已完成的其他步骤保留。'}
         </p>
         {action.error && (

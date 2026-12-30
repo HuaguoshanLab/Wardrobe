@@ -10,6 +10,15 @@ from app.schemas.outfits import ModelOutfits
 from app.schemas.reference import ReferenceClue
 
 
+def test_fake_can_complete_an_accessory_match_with_a_dress():
+    shoes, dress = str(uuid4()), str(uuid4())
+    candidates = {shoes: {"category": "shoes"}, dress: {"category": "dress"}}
+    clues = [ReferenceClue(category="shoes")]
+    raw = reference.fake("generate", {"clues": [{"category": "shoes"}], "candidates": candidates})
+    assert raw == {"outfits": [{"garment_ids": [shoes, dress]}]}
+    validate(ModelOutfits.model_validate(raw), candidates, clues)
+
+
 def test_unknown_and_each_reference_piece_requires_its_own_match():
     clues = [ReferenceClue(category="top", color_codes=["white"]), ReferenceClue(category="top")]
     close, missing = evidence(clues, [{"category": "top", "color_codes": []}])

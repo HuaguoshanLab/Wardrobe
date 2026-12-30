@@ -56,15 +56,15 @@ export function TemplateDetail({
       {deleting ? (
         <div className="template-warning">
           <strong>确认删除这个模板？</strong>
-          <p>删除后将从模板列表移除。历史搭配、已填条件和未保存草稿保持。</p>
+          <p>历史搭配、已填条件和草稿都会保留。</p>
         </div>
       ) : (
         <>
           <section className="template-context">
             <h4>本次安排保持</h4>
-            <p>{context}保持；天气请按本次日期与城市重新核对。</p>
+            <p>{context}不变。</p>
           </section>
-          <p className="form-hint">以下五类条件将替换当前草稿，空值也会替换；不会拼接旧说明。</p>
+          <p className="form-hint">以下条件会覆盖当前草稿，空白项也会覆盖。</p>
         </>
       )}
       {fields.success ? (
@@ -78,10 +78,8 @@ export function TemplateDetail({
             <summary>查看将被替换的当前条件</summary>
             <FieldsPreview value={current} taxonomy={taxonomy} tags={tags} />
           </details>
-          {hasDraft && (
-            <p className="form-hint">已有模板编辑草稿，请返回列表继续编辑或明确放弃。</p>
-          )}
-          <div className="template-management">
+          {hasDraft && <p className="form-hint">请先返回列表处理已有草稿。</p>}
+          <div className="template-management action-grid">
             <Button variant="outline" disabled={busy || hasDraft} onClick={onEdit}>
               编辑模板
             </Button>
@@ -93,14 +91,8 @@ export function TemplateDetail({
       )}
       <SheetFooter>
         <div className="template-actions">
-          <p className="form-hint">
-            {deleting
-              ? '仅删除模板，已有搭配保持。'
-              : invalid
-                ? '请先修正模板中的失效条件。'
-                : '选用后仍可修改，核对天气后再生成。'}
-          </p>
-          <div className="template-action-buttons">
+          {!deleting && invalid && <p className="form-hint">请先修正模板中的失效条件。</p>}
+          <div className="template-action-buttons action-grid">
             {deleting && (
               <Button variant="outline" disabled={busy} onClick={onCancelDelete}>
                 取消删除

@@ -1,3 +1,4 @@
+import { MoreDetails } from '../../components/ui/guidance'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -97,29 +98,26 @@ export function useConfirmation(
             {mutation.error.message}
           </p>
         )}
-        <div className="actions">
-          <Button disabled={mutation.isPending} onClick={() => mutation.mutate(pending)}>
-            {mutation.isPending ? '正在确认…' : '重试上次确认'}
-          </Button>
-          <Button variant="outline" disabled={mutation.isPending} onClick={() => setDiscard(true)}>
-            读取最新结果
-          </Button>
-        </div>
+        {!mutation.isPending && (
+          <div className="actions">
+            <Button onClick={() => mutation.mutate(pending)}>重试上次确认</Button>
+            <Button variant="outline" onClick={() => setDiscard(true)}>
+              读取最新结果
+            </Button>
+          </div>
+        )}
       </div>
     ),
     panels: (
       <>
         <Sheet
           title={`确认将 ${review?.length ?? 0} 件加入衣橱？`}
-          trigger={<span hidden />}
           open={!!review && !pending}
           onOpenChange={(open) => {
             if (!open) setReview(null)
           }}
         >
-          <p className="import-confirm-intro">
-            最后核对图片与品类。确认后正式加入衣橱，其余资料仍可编辑。
-          </p>
+          <p className="import-confirm-intro">请核对图片和品类，入库后仍可编辑资料。</p>
           <ul className="import-confirm-list">
             {review?.map((row) => (
               <li key={row.id}>
@@ -133,22 +131,15 @@ export function useConfirmation(
                       '品类未填写'}{' '}
                     · {row.draft.availability === 'available' ? '可穿' : '暂不可用'}
                   </p>
-                  <p>子类：{row.draft.subtype_name || '未填写'}</p>
-                  <small>
-                    {row.draft.seasons
-                      .map((value) => fields.seasons?.[value] ?? value)
-                      .join(' / ') || '季节未知'}
-                  </small>
-                  {row.analysis_notes.length > 0 && (
-                    <details className="import-confirm-notes">
-                      <summary>识别提醒 · {row.analysis_notes.length} 项</summary>
-                      <ul>
-                        {row.analysis_notes.map((note, index) => (
-                          <li key={index}>{note}</li>
-                        ))}
-                      </ul>
-                    </details>
+                  {row.draft.subtype_name && <p>子类：{row.draft.subtype_name}</p>}
+                  {!!row.draft.seasons.length && (
+                    <small>
+                      {row.draft.seasons
+                        .map((value) => fields.seasons?.[value] ?? value)
+                        .join(' / ')}
+                    </small>
                   )}
+                  <MoreDetails title="识别说明" notes={row.analysis_notes} />
                 </div>
               </li>
             ))}
@@ -159,7 +150,7 @@ export function useConfirmation(
                 {error}
               </p>
             )}
-            <div className="import-confirm-actions">
+            <div className="import-confirm-actions action-grid">
               <Button variant="outline" onClick={() => setReview(null)}>
                 继续核对
               </Button>
@@ -196,15 +187,12 @@ export function useConfirmation(
         </Sheet>
         <Sheet
           title="读取最新入库结果？"
-          trigger={<span hidden />}
           open={discard}
           onOpenChange={(open) => {
             if (!refreshing) setDiscard(open)
           }}
         >
-          <p>
-            原请求可能已经完成。成功读取后会放弃原请求重试，保留已入库的单品；请重新核对剩余项。
-          </p>
+          <p>可能已入库。读取成功后将停止重试，保留已入库单品，请核对剩余项。</p>
           <Button
             disabled={refreshing}
             onClick={async () => {

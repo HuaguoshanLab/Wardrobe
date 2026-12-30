@@ -176,30 +176,21 @@ details[open] > summary .condition-chevron {
   font-size: 13px;
 }
 .conditions-panel .condition-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   padding-block: 8px;
 }
-.condition-actions > .button {
-  min-height: 50px;
-  font-size: 16px;
-  border-radius: 15px;
-  flex: 1;
+.conditions-panel .condition-actions > .button {
+  font-size: 15px;
 }
 .condition-actions > .button-primary {
   box-shadow: 0 4px 10px rgb(32 76 59 / 13%);
-}
-.condition-actions > .condition-check {
-  flex: none;
-  border-color: var(--border);
-  font-size: 14px;
 }
 .prepare-session {
   margin-top: 12px;
   font-size: 14px;
 }
 .prepare-session > summary {
+  padding-block: 12px;
+  min-height: 46px;
   color: var(--muted);
 }
 @media (max-width: 760px) {

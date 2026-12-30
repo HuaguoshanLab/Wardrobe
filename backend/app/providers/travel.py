@@ -10,9 +10,10 @@ from pydantic import JsonValue
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.domain.travel import DAY_OPTIONS
 from app.observability.runtime import observation
 from app.providers.qwen import _request
-from app.schemas.travel import ModelTravel, ModelTravelDay, TravelInput
+from app.schemas.travel import MAX_DAY_ITEMS, ModelTravel, ModelTravelDay, TravelInput
 
 PROMPT_VERSION = "travel-v2"
 PROMPT = """你是旅行胶囊衣橱规划助手，只输出符合 schema 的 JSON。
@@ -71,8 +72,12 @@ def fake(context: dict[str, JsonValue]) -> dict[str, JsonValue]:
     candidates = cast(dict[str, dict[str, JsonValue]], context["candidates"])
     preserved = cast(dict[str, list[str]], context["preserved"])
     used = {gid for ids in preserved.values() for gid in ids}
+    required_ids = set(map(str, payload.required_garment_ids)) - used
     by_category = {
-        cat: [gid for gid, attrs in candidates.items() if attrs["category"] == cat]
+        cat: sorted(
+            (gid for gid, attrs in candidates.items() if attrs["category"] == cat),
+            key=lambda gid: gid not in required_ids,
+        )
         for cat in ("top", "bottom", "dress", "shoes")
     }
     days: list[ModelTravelDay] = []
@@ -83,27 +88,27 @@ def fake(context: dict[str, JsonValue]) -> dict[str, JsonValue]:
                 ModelTravelDay.model_validate({"date": day_key, "garment_ids": preserved[day_key]})
             )
             continue
-        selected = []
-        categories = (
-            ["top", "bottom", "shoes"]
-            if by_category["top"] and by_category["bottom"]
-            else ["dress", "shoes"]
+        available = {
+            cat: [gid for gid in ids if payload.allow_repeat or cat == "shoes" or gid not in used]
+            for cat, ids in by_category.items()
+        }
+        options = [
+            [available[cat][0] for cat in option]
+            for option in DAY_OPTIONS
+            if all(available[cat] for cat in option)
+        ]
+        if not options:
+            raise AppError("INSUFFICIENT_WARDROBE", "可用衣服不足以满足完整行程及重复穿设置")
+        outstanding = required_ids - used
+        selected = (
+            min(options, key=lambda ids: len(set(ids) - outstanding)) if outstanding else options[0]
         )
-        for category in categories:
-            options = [
-                gid
-                for gid in by_category[category]
-                if payload.allow_repeat or category == "shoes" or gid not in used
-            ]
-            if not options:
-                raise AppError("INSUFFICIENT_WARDROBE", "可用衣服不足以满足完整行程及重复穿设置")
-            selected.append(options[0])
         used.update(selected)
         days.append(ModelTravelDay.model_validate({"date": day_key, "garment_ids": selected}))
-    required = set(map(str, payload.required_garment_ids)) - used
+    required = required_ids - used
     editable = [d for d in days if str(d.date) not in preserved]
     for gid in sorted(required):
-        target = next((d for d in editable if len(d.garment_ids) < 20), None)
+        target = next((d for d in editable if len(d.garment_ids) < MAX_DAY_ITEMS), None)
         if target is None:
             raise AppError("INSUFFICIENT_WARDROBE", "每日单品上限不足以容纳必带项")
         target.garment_ids.append(UUID(gid))

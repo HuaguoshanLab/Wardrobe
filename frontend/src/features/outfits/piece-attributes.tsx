@@ -15,19 +15,18 @@ export function PieceAttributes({
 }: {
   attributes: Revision['items'][number]['attributes']
 }) {
-  const taxonomy = useQuery({ queryKey: ['taxonomy'], queryFn: getTaxonomy })
+  const taxonomy = useQuery({ queryKey: ['taxonomies'], queryFn: getTaxonomy })
   return (
     <dl className="piece-attributes">
       {Object.entries(fields).map(([key, label]) => {
         const value = attributes[key]
         const values = Array.isArray(value) ? value : value ? [value] : []
+        if (!values.length) return null
         return (
           <div key={key}>
             <dt>{label}</dt>
             <dd>
-              {values.length
-                ? values.map((v) => taxonomy.data?.fields[key]?.[String(v)] ?? String(v)).join('、')
-                : '未标注'}
+              {values.map((v) => taxonomy.data?.fields[key]?.[String(v)] ?? String(v)).join('、')}
             </dd>
           </div>
         )

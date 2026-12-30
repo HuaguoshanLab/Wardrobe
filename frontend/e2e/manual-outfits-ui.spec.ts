@@ -29,7 +29,7 @@ for (const viewport of [
     await expect(dialog).toBeVisible()
     await page.getByLabel('搜索衣服名称').fill('不存在的验收单品')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
-    await expect(page.getByText('没有匹配的正式单品，可调整筛选或先录入衣服。')).toBeVisible()
+    await expect(page.getByText('没有匹配的衣服')).toBeVisible()
     await page.getByRole('button', { name: '完成选择（0 件）' }).scrollIntoViewIfNeeded()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath('manual-picker.png'), fullPage: true })

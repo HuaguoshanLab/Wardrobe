@@ -70,11 +70,6 @@
 .manual-section-heading .manual-empty:hover {
   background: var(--soft);
 }
-.manual-empty small {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-}
 .manual-selected-item {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -173,7 +168,7 @@
   margin: 8px 0 16px;
 }
 .manual-recovery .actions {
-  flex-wrap: wrap;
+  margin-bottom: 0;
 }
 .manual-page .record-image-empty {
   display: flex;

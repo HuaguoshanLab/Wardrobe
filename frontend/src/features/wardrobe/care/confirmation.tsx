@@ -98,9 +98,9 @@ export function CareConfirmation({
         <div className="care-conflict-note" role="status">
           {allBlocked ? (
             draft.action === 'wash_done' && items.every((g) => wearState(g) !== 'washing') ? (
-              '所选衣服都没有标为待洗，请重新选择。'
+              '未选中待洗衣服，请重选。'
             ) : (
-              '所选衣服都无法执行这项操作，请重新选择。'
+              '所选衣服均无法修改，请重选。'
             )
           ) : (
             <>
@@ -137,7 +137,8 @@ export function CareConfirmation({
                 ) : (
                   <>
                     <span>
-                      {status(g)} · 位置：{g.lifecycle.location || '未填写'}
+                      {status(g)}
+                      {g.lifecycle.location && ' · ' + g.lifecycle.location}
                     </span>
                     <p className="care-change-preview">{changePreview(g, draft)}</p>
                   </>

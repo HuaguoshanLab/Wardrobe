@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from test_outfits import client, current, headers, wardrobe  # noqa: F401
 
 from app.db.models import Job
-from app.db.outfits import ModelCall
+from app.db.outfits import ModelCall, OutfitSession
 from app.db.session import session_factory
 from app.db.wardrobe import Garment
 from app.jobs.queue import claim
@@ -132,6 +132,7 @@ def test_idempotency_versions_busy_and_no_read_calls():
         {"outfits": [{"garment_ids": [str(uuid4())]}]},
         {"outfits": [{"garment_ids": []}]},
         {"outfits": "bad"},
+        {},
     ],
 )
 def test_invalid_model_budget_and_previous_kept(monkeypatch, result):
@@ -210,6 +211,24 @@ def test_invalid_upload_analysis_failure_and_unknown_call(monkeypatch):
     assert job["status"] == "failed" and row["analysis"] is None
 
 
+def test_preflight_never_masks_a_previous_attempt_with_unknown_result(monkeypatch):
+    from app.providers import reference
+
+    row = confirmed()
+    with session_factory().begin() as db:
+        for garment in db.scalars(select(Garment)):
+            garment.attributes = {**garment.attributes, "availability": "unavailable"}
+            garment.version += 1
+    _, job = run(row, "generate", False)
+    item = claim()
+    with session_factory().begin() as db:
+        db.add(ModelCall(job_id=item[0], step="reference_generate", attempt=0, state="sent"))
+    monkeypatch.setattr(reference, "fake", lambda *_: pytest.fail("must not resend"))
+    run_job(*item)
+    result = client.get("/api/v1/jobs/" + job["id"]).json()["data"]
+    assert result["status"] == "interrupted" and result["error"]["code"] == "CALL_RESULT_UNKNOWN"
+
+
 def test_deadline_expires_before_call():
     from datetime import timedelta
 
@@ -228,3 +247,119 @@ def test_deadline_expires_before_call():
     assert job["status"] == "failed" and job["error"]["code"] == "BUDGET_EXCEEDED"
     with session_factory()() as db:
         assert db.scalar(select(func.count()).select_from(ModelCall)) == 0
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_overflow_repaired_in_one_call(monkeypatch, wardrobe, mixed):  # noqa: F811
+    from app.providers import reference
+
+    row = confirmed()
+    row = client.patch(
+        f"{ROOT}/{row['id']}",
+        json={
+            "expected_version": row["version"],
+            "clues": [{"category": "top"}, {"category": "bag"}],
+        },
+        headers=headers(),
+    ).json()["data"]
+    calls = []
+
+    def generate(action, context):
+        calls.append(context)
+        choices = [{"garment_ids": list(map(str, wardrobe[:3]))}]
+        if mixed:
+            choices.extend([{"garment_ids": ["broken"]}, {"garment_ids": [str(uuid4())]}])
+        return {"outfits": choices}
+
+    monkeypatch.setattr(reference, "fake", generate)
+    row, job = run(row, "generate")
+    assert job["status"] == "succeeded", job
+    assert len(calls) == 1 and calls[0]["missing_categories"] == ["bag"]
+    assert len(row["revision_ids"]) == 1
+    revision = client.get("/api/v1/outfit-revisions/" + row["revision_ids"][0]).json()["data"]
+    assert [i["slot"] for i in revision["items"]] == ["top", "bottom"]
+    assert any("包" in m for m in revision["unmet_requirements"])
+    assert read(row) == row and current() is None
+
+
+@pytest.mark.parametrize(
+    "available, reason",
+    [
+        (set(), "empty_wardrobe"),
+        ({"top", "outerwear"}, "missing_bottom"),
+        ({"top", "bottom"}, None),
+    ],
+)
+def test_no_match_keeps_previous_outfit_without_empty_session(monkeypatch, available, reason):
+    from app.providers import reference
+
+    row, _ = run(confirmed(), "generate")
+    previous = row["revision_ids"]
+    assert previous
+    with session_factory().begin() as db:
+        before = db.scalar(select(func.count()).select_from(OutfitSession))
+        for garment in db.scalars(select(Garment)):
+            if garment.attributes["category"] not in available:
+                garment.attributes = {**garment.attributes, "availability": "unavailable"}
+                garment.version += 1
+    calls = []
+
+    def empty(action, context):
+        calls.append(action)
+        return {"outfits": []}
+
+    monkeypatch.setattr(reference, "fake", empty)
+    latest, job = run(row, "generate")
+    assert calls == ([] if reason else ["generate"])
+    assert job["status"] == "succeeded" and job["result"]["no_match"]
+    assert job["result"]["no_match_reason"] == reason
+    assert job["result"]["reference_version"] == latest["version"]
+    assert job["result"]["revision_ids"] == [] and latest["revision_ids"] == previous
+    assert current() is None and read(latest) == latest
+    with session_factory()() as db:
+        assert db.scalar(select(func.count()).select_from(OutfitSession)) == before
+        attempts = db.scalars(select(ModelCall).where(ModelCall.job_id == UUID(job["id"]))).all()
+        assert len(attempts) == len(calls)
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_local_recovery_uses_receipt_once_or_rolls_back(monkeypatch, wardrobe, changed):  # noqa: F811
+    from app.core.errors import AppError
+    from app.domain.reference import validate
+    from app.providers import reference
+    from app.services.reference import workflow
+    from app.services.reference.recovery import recover
+
+    row = confirmed()
+    with monkeypatch.context() as old:
+        old.setattr(workflow, "reconcile", validate)
+        old.setattr(
+            reference,
+            "fake",
+            lambda *_: {"outfits": [{"garment_ids": list(map(str, wardrobe[:3]))}]},
+        )
+        row, failed = run(row, "generate")
+    assert failed["status"] == "failed" and "同品类" in failed["error"]["message"]
+    monkeypatch.setattr(reference, "fake", lambda *_: pytest.fail("no new calls"))
+    source = UUID(failed["id"])
+    with pytest.raises(AppError, match="参考记录已变化"):
+        recover(source, row["version"] - 1)
+    if changed:
+        with session_factory().begin() as db:
+            db.get(Garment, wardrobe[2]).version += 1
+        with pytest.raises(AppError, match="单品已修改"):
+            recover(source, row["version"])
+        assert read(row) == row
+    else:
+        recovered = recover(source, row["version"])
+        assert recover(source, row["version"]) == recovered
+        latest = read(row)
+        assert latest["current_job_id"] == str(recovered)
+        assert len(latest["revision_ids"]) == 1
+        job = client.get("/api/v1/jobs/" + str(recovered)).json()["data"]
+        assert job["status"] == "succeeded" and job["retry_of_job_id"] == str(source)
+    assert client.get("/api/v1/jobs/" + str(source)).json()["data"] == failed
+    assert claim() is None and current() is None
+    with session_factory()() as db:
+        assert db.scalar(select(func.count()).select_from(ModelCall)) == 3
+        assert db.scalar(select(func.count()).select_from(Job)) == (2 if changed else 3)
